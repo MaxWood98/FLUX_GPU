@@ -39,14 +39,19 @@ type mesh_type
     integer(in32), dimension(:), allocatable :: edge_order,cell_order
     integer(in32), dimension(:), allocatable :: edges_v1,edges_v2,edges_c1,edges_c2
     integer(in32), dimension(:), allocatable :: cells_edges_start,cells_edges
-    real(dp) :: cl,cd
-    real(dp), dimension(:), allocatable :: cells_edges_sign,cells_dt,residual
+    real(dp) :: cx,cy,cl,cd,rhores,psires
+    real(dp), dimension(:), allocatable :: cells_edges_sign,cells_dt,residual,cells_psensor,cells_specrad
     real(dp), dimension(:), allocatable :: edges_length,edges_nx,edges_ny,edges_dx,edges_dy,cells_volume
     real(dp), dimension(:,:), allocatable :: vertices
     real(dp), dimension(:), allocatable :: rho,u,v,p,e,cp,mach
-    real(dp), dimension(:), allocatable :: w10,w20,w30,w40,w1,w2,w3,w4
+    real(dp), dimension(:), allocatable :: w10,w20,w30,w40,w1,w2,w3,w4,l1,l2,l3,l4
     real(dp), dimension(:), allocatable :: edges_r1,edges_r2,edges_r3,edges_r4
+    real(dp), dimension(:), allocatable :: edges_l1,edges_l2,edges_l3,edges_l4
     real(dp), dimension(:), allocatable :: edges_d1,edges_d2,edges_d3,edges_d4,edges_specrad
+    real(dp), dimension(:), allocatable :: edges_pn,edges_pd
+
+
+    
 end type mesh_type
 
 !methods

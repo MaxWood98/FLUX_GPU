@@ -162,14 +162,15 @@ do iteration=1,options%niter_max
         do ee=mesh%cells_edges_start(cc),mesh%cells_edges_start(cc+1)-1
             specrad = specrad + mesh%edges_specrad(mesh%cells_edges(ee))
         end do 
+        mesh%cells_specrad(cc) = specrad
         mesh%cells_dt(cc) = options%cfl*(mesh%cells_volume(cc)/specrad)
     end do 
 
     !rk iterate this timestep 
     call rk_iterate(mesh,options,nanflag)
 
-!     !evaluate forces
-!     call get_forces(mesh,options)
+    !evaluate forces
+    call get_forces(mesh,options)
 
     !check convergence
     if (iteration == 1) then 
@@ -187,7 +188,7 @@ do iteration=1,options%niter_max
         rhores = rhores + mesh%residual(cc)**2                    
     end do 
     rhores = log10(sqrt(rhores)/rhores0)
-    ! mesh%rhores = rhores
+    mesh%rhores = rhores
     if (rhores .LE. options%residual_convtol) then 
         resconv = .true.
     end if 
@@ -207,19 +208,18 @@ do iteration=1,options%niter_max
     end if 
 end do 
 
-! !retrive data from the gpu 
-! call flux_mesh_from_gpu(mesh)
+!retrive data from the gpu 
+call retrive_mesh_from_gpu(mesh)
+mesh%psires = 0.0 
 
+!set derived flow properties
+do cc=1,mesh%ncell
+    mesh%mach(cc) = sqrt(mesh%u(cc)**2 + mesh%v(cc)**2)/speed_of_sound(mesh%p(cc),mesh%rho(cc),options%gamma)
+    mesh%cp(cc) = pressure_coefficient(mesh%p(cc),options)
+end do 
 
-
-! !set derived flow properties
-! do cc=1,mesh%ncell
-!     mesh%mach(cc) = sqrt(mesh%u(cc)**2 + mesh%v(cc)**2)/speed_of_sound(mesh%p(cc),mesh%rho(cc),options%gamma)
-!     mesh%cp(cc) = pressure_coefficient(mesh%p(cc),options)
-! end do 
-
-! !evaluate forces
-! call get_forces(mesh,options)
+!evaluate forces
+call get_forces(mesh,options)
 end subroutine flux_flow_solve
 
 !rk iterate ===============
@@ -235,7 +235,7 @@ logical :: nanflag
 integer(in64) :: rr,ee,cc
 real(dp) :: r1,r2,r3,r4,cell_stepsize
 
-!store the initial state of each cell 
+!store the initial state of each cell and set the edge dissipation initial values 
 !$acc parallel loop
 do cc=1,mesh%ncell
     mesh%w10(cc) = mesh%w1(cc)
@@ -243,9 +243,12 @@ do cc=1,mesh%ncell
     mesh%w30(cc) = mesh%w3(cc)
     mesh%w40(cc) = mesh%w4(cc)
 end do
-
-!set the edge dissipation initial values 
-
+do ee=1,mesh%nedge
+    mesh%edges_d1(ee) = 0.0d0 
+    mesh%edges_d2(ee) = 0.0d0 
+    mesh%edges_d3(ee) = 0.0d0 
+    mesh%edges_d4(ee) = 0.0d0 
+end do 
 
 !iterate
 do rr=1,options%rk_niter
@@ -253,15 +256,15 @@ do rr=1,options%rk_niter
     !evaluate edge fluxes
     call get_edge_fluxes(mesh,options,options%rk_dissipation(rr))
 
-    ! !evaluate edge dissipations 
-    ! if (options%rk_dissipation(rr)) then 
-    !     !$acc parallel loop
-    !     do cc=1,mesh%ncell
-    !         call cell_pressure_sensor(mesh,cc) 
-    !         call cell_laplacian(mesh,cc) 
-    !     end do 
-    !     call get_edge_dissipations(mesh,options)
-    ! end if  
+    !evaluate edge dissipations 
+    if (options%rk_dissipation(rr)) then 
+        !$acc parallel loop
+        do cc=1,mesh%ncell
+            call cell_pressure_sensor(mesh,cc) 
+            call cell_laplacian(mesh,cc) 
+        end do 
+        call get_edge_dissipations(mesh,options)
+    end if  
 
     !timestep each cell 
     !$acc parallel loop private(ee,r1,r2,r3,r4,cell_stepsize)
@@ -284,16 +287,6 @@ do rr=1,options%rk_niter
         mesh%residual(cc) = r1
         call con2prim(mesh%rho(cc),mesh%u(cc),mesh%v(cc),mesh%p(cc),mesh%e(cc),options%gamma,mesh%w1(cc),mesh%w2(cc),mesh%w3(cc),mesh%w4(cc))
     end do 
-    ! do cc=1,mesh%ncell
-    !     if (ieee_is_nan(mesh%w1(cc))) then 
-    !         print *, 'cell nan: ',cc
-    !         nanflag = .true.
-    !         exit 
-    !     end if 
-    ! end do 
-    ! if (nanflag) then 
-    !     exit 
-    ! end if 
 end do 
 return 
 end subroutine rk_iterate
@@ -318,8 +311,8 @@ do ee=1,mesh%nedge
     c1 = mesh%edges_c1(ee)
     c2 = mesh%edges_c2(ee)
     if (dissipation) then !dissipation components
-    !     call edge_pressure_sensor(mesh,ee) 
-    !     call edge_laplacian(mesh,ee)
+        call edge_pressure_sensor(mesh,ee) 
+        call edge_laplacian(mesh,ee)
     end if 
     if (c2 .GT. 0) then !internal cell
 
@@ -431,6 +424,152 @@ end subroutine get_edge_fluxes
 
 
 
+
+!get edge dissipations ===============
+subroutine get_edge_dissipations(mesh,options)
+implicit none 
+
+!variables - inout
+type(mesh_type) :: mesh 
+type(options_type) :: options 
+
+!variables - local 
+integer(in64) :: ee 
+integer(in64) :: c1,c2
+real(dp) :: s2,s4,psi0,psi1,psi01,dk2,dk4
+
+!evaluate each edge dissipation 
+!$acc parallel loop
+do ee=1,mesh%nedge
+    if (mesh%edges_c2(ee) .GT. 0) then
+
+        !cells on this edge 
+        c1 = mesh%edges_c1(ee)
+        c2 = mesh%edges_c2(ee)
+
+        !cell edge quantity scaling values ******************* update these
+        s2 = 1.0d0
+        s4 = 0.25d0 
+
+        !4th order psi coefficient 
+        psi0 = sqrt(mesh%cells_specrad(c1)/(4.0d0*mesh%edges_specrad(ee)))
+        psi1 = sqrt(mesh%cells_specrad(c2)/(4.0d0*mesh%edges_specrad(ee)))
+        psi01 = (4.0d0*(psi0*psi1))/(psi0 + psi1)
+
+        !edge dissipation coefficients 
+        dk2 = 0.5d0*(mesh%cells_psensor(c1) + mesh%cells_psensor(c2))*s2*options%k2*mesh%edges_specrad(ee)
+        ! dk2 = abs(mesh%edges_pn(ee)/mesh%edges_pd(ee))*s2*options%k2*mesh%edges_specrad(ee)
+        dk4 = max(0.0d0,(options%k4*mesh%edges_specrad(ee) - 2.0d0*dK2))*S4
+
+        !evaluate edge dissipations 
+        mesh%edges_d1(ee) = (dk2*mesh%edges_l1(ee) + dk4*(mesh%l1(c1) - mesh%l1(c2)))*psi01
+        mesh%edges_d2(ee) = (dk2*mesh%edges_l2(ee) + dk4*(mesh%l2(c1) - mesh%l2(c2)))*psi01
+        mesh%edges_d3(ee) = (dk2*mesh%edges_l3(ee) + dk4*(mesh%l3(c1) - mesh%l3(c2)))*psi01
+        mesh%edges_d4(ee) = (dk2*mesh%edges_l4(ee) + dk4*(mesh%l4(c1) - mesh%l4(c2)))*psi01
+    else
+        mesh%edges_d1(ee) = 0.0d0 
+        mesh%edges_d2(ee) = 0.0d0 
+        mesh%edges_d3(ee) = 0.0d0 
+        mesh%edges_d4(ee) = 0.0d0 
+    end if 
+end do 
+return 
+end subroutine get_edge_dissipations
+
+!cell pressure sensor ===============
+subroutine cell_pressure_sensor(mesh,c) 
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64) :: c
+type(mesh_type) :: mesh 
+
+!variables - local
+integer(in64) :: ee
+real(dp) :: pn,pd
+
+!evaluate
+pn = 0.0d0 
+pd = 0.0d0 
+do ee=mesh%cells_edges_start(c),mesh%cells_edges_start(c+1)-1
+    pn = pn + mesh%edges_pn(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
+    pd = pd + mesh%edges_pd(mesh%cells_edges(ee))
+end do 
+mesh%cells_psensor(c) = abs(pn/pd)
+return 
+end subroutine cell_pressure_sensor
+
+!edge pressure sensor ===============
+subroutine edge_pressure_sensor(mesh,e) 
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64) :: e
+type(mesh_type) :: mesh 
+
+!evaluate 
+if (mesh%edges_c2(e) .GT. 0) then 
+    mesh%edges_pn(e) = mesh%p(mesh%edges_c1(e)) - mesh%p(mesh%edges_c2(e))
+    mesh%edges_pd(e) = mesh%p(mesh%edges_c1(e)) + mesh%p(mesh%edges_c2(e))
+else
+    mesh%edges_pn(e) = 0.0d0
+    mesh%edges_pd(e) = 0.0d0
+end if 
+return 
+end subroutine edge_pressure_sensor
+
+!cell laplacian ===============
+subroutine cell_laplacian(mesh,c) 
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64) :: c
+type(mesh_type) :: mesh 
+
+!variables - local
+integer(in64) :: ee
+
+!evaluate 
+mesh%l1(c) = 0.0d0 
+mesh%l2(c) = 0.0d0 
+mesh%l3(c) = 0.0d0 
+mesh%l4(c) = 0.0d0 
+do ee=mesh%cells_edges_start(c),mesh%cells_edges_start(c+1)-1
+    mesh%l1(c) = mesh%l1(c) + mesh%edges_l1(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
+    mesh%l2(c) = mesh%l2(c) + mesh%edges_l2(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
+    mesh%l3(c) = mesh%l3(c) + mesh%edges_l3(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
+    mesh%l4(c) = mesh%l4(c) + mesh%edges_l4(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
+end do 
+return 
+end subroutine cell_laplacian
+
+!edge laplacian ===============
+subroutine edge_laplacian(mesh,e) 
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64) :: e
+type(mesh_type) :: mesh 
+
+!evaluate 
+if (mesh%edges_c2(e) .GT. 0) then 
+    mesh%edges_l1(e) = mesh%w1(mesh%edges_c1(e)) - mesh%w1(mesh%edges_c2(e))
+    mesh%edges_l2(e) = mesh%w2(mesh%edges_c1(e)) - mesh%w2(mesh%edges_c2(e))
+    mesh%edges_l3(e) = mesh%w3(mesh%edges_c1(e)) - mesh%w3(mesh%edges_c2(e))
+    mesh%edges_l4(e) = mesh%w4(mesh%edges_c1(e)) - mesh%w4(mesh%edges_c2(e))
+else
+    mesh%edges_l1(e) = 0.0d0 
+    mesh%edges_l2(e) = 0.0d0 
+    mesh%edges_l3(e) = 0.0d0 
+    mesh%edges_l4(e) = 0.0d0 
+end if 
+return 
+end subroutine edge_laplacian
+
 !edge spectral radius ===============
 subroutine edge_spectral_radius(mesh,options,e)
 implicit none 
@@ -459,8 +598,41 @@ else !boundary condition
 end if 
 
 !calculate edge flow spectral radius
-mesh%edges_specrad(e) = (abs(mesh%edges_nx(e)*ue + mesh%edges_ny(e)*ve + sose) + sose)*mesh%edges_length(e)
+mesh%edges_specrad(e) = (abs(mesh%edges_nx(e)*ue + mesh%edges_ny(e)*ve) + sose)*mesh%edges_length(e)
 return 
 end subroutine edge_spectral_radius
+
+!get forces ===============
+subroutine get_forces(mesh,options)
+implicit none 
+
+!variables - inout
+type(mesh_type) :: mesh 
+type(options_type) :: options 
+
+!variables - local 
+integer(in64) :: ee  
+real(dp) :: cx,cy
+
+!initialise 
+cx = 0.0d0 
+cy = 0.0d0 
+
+!accumulate 
+!$acc parallel loop reduction(+:cx,cy)
+do ee=1,mesh%nedge
+    if (mesh%edges_c2(ee) == -1) then 
+        cx = cx + mesh%edges_dy(ee)*pressure_coefficient(mesh%p(mesh%edges_c1(ee)),options)
+        cy = cy - mesh%edges_dx(ee)*pressure_coefficient(mesh%p(mesh%edges_c1(ee)),options)
+    end if 
+end do 
+mesh%cx = cx
+mesh%cy = cy
+
+!evaluate
+mesh%cd = cos(options%aoarad)*mesh%cx + sin(options%aoarad)*mesh%cy
+mesh%cl = cos(options%aoarad)*mesh%cy - sin(options%aoarad)*mesh%cx
+return 
+end subroutine get_forces
 
 end module flux_solve

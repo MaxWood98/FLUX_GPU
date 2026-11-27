@@ -9,6 +9,17 @@ use flux_data
 use flux_geometry
 contains
 
+!mesh from gpu ===============
+subroutine retrive_mesh_from_gpu(mesh)
+implicit none 
+
+!variables - inout
+type(mesh_type) :: mesh 
+
+!retirive data
+!$acc update self(mesh%rho,mesh%u,mesh%v,mesh%p,mesh%residual)
+return 
+end subroutine retrive_mesh_from_gpu
 
 !allocate mesh gpu ===============
 subroutine allocate_mesh_gpu(mesh)
@@ -50,19 +61,40 @@ type(mesh_type) :: mesh
 !$acc enter data create(mesh%w2)
 !$acc enter data create(mesh%w3)
 !$acc enter data create(mesh%w4)
+
+!$acc enter data create(mesh%l1)
+!$acc enter data create(mesh%l2)
+!$acc enter data create(mesh%l3)
+!$acc enter data create(mesh%l4)
+
+!$acc enter data create(mesh%cells_specrad)
 !$acc enter data create(mesh%cells_dt)
 !$acc enter data create(mesh%residual)
+!$acc enter data create(mesh%cells_psensor)
+
+
 
 !$acc enter data create(mesh%edges_r1)
 !$acc enter data create(mesh%edges_r2)
 !$acc enter data create(mesh%edges_r3)
 !$acc enter data create(mesh%edges_r4)
 
+!$acc enter data create(mesh%edges_l1)
+!$acc enter data create(mesh%edges_l2)
+!$acc enter data create(mesh%edges_l3)
+!$acc enter data create(mesh%edges_l4)
+
 !$acc enter data create(mesh%edges_d1)
 !$acc enter data create(mesh%edges_d2)
 !$acc enter data create(mesh%edges_d3)
 !$acc enter data create(mesh%edges_d4)
 !$acc enter data create(mesh%edges_specrad)
+
+!$acc enter data create(mesh%edges_pn)
+!$acc enter data create(mesh%edges_pd)
+
+
+
 end subroutine allocate_mesh_gpu
 
 !allocate mesh flowvars ===============
@@ -81,8 +113,14 @@ allocate(mesh%e(mesh%ncell))
 allocate(mesh%cp(mesh%ncell))
 allocate(mesh%mach(mesh%ncell))
 
+
+
+allocate(mesh%cells_specrad(mesh%ncell))
 allocate(mesh%cells_dt(mesh%ncell))
 allocate(mesh%residual(mesh%ncell))
+allocate(mesh%cells_psensor(mesh%ncell))
+
+
 
 
 allocate(mesh%w10(mesh%ncell))
@@ -93,11 +131,23 @@ allocate(mesh%w1(mesh%ncell))
 allocate(mesh%w2(mesh%ncell))
 allocate(mesh%w3(mesh%ncell))
 allocate(mesh%w4(mesh%ncell))
+allocate(mesh%l1(mesh%ncell))
+allocate(mesh%l2(mesh%ncell))
+allocate(mesh%l3(mesh%ncell))
+allocate(mesh%l4(mesh%ncell))
+
+
 
 allocate(mesh%edges_r1(mesh%nedge))
 allocate(mesh%edges_r2(mesh%nedge))
 allocate(mesh%edges_r3(mesh%nedge))
 allocate(mesh%edges_r4(mesh%nedge))
+
+allocate(mesh%edges_l1(mesh%nedge))
+allocate(mesh%edges_l2(mesh%nedge))
+allocate(mesh%edges_l3(mesh%nedge))
+allocate(mesh%edges_l4(mesh%nedge))
+
 
 
 allocate(mesh%edges_d1(mesh%nedge))
@@ -105,8 +155,8 @@ allocate(mesh%edges_d2(mesh%nedge))
 allocate(mesh%edges_d3(mesh%nedge))
 allocate(mesh%edges_d4(mesh%nedge))
 allocate(mesh%edges_specrad(mesh%nedge))
-
-
+allocate(mesh%edges_pn(mesh%nedge))
+allocate(mesh%edges_pd(mesh%nedge))
 
 end subroutine allocate_mesh_flowvars
 
@@ -129,7 +179,7 @@ call link_cells2edges(mesh)
 
 !debug ===
 do ii = 1,10!mesh%ncell
-    print *, '====== cell: ',ii
+    print *, '====== cell: ',ii, 'nedge = ',mesh%cells_edges_start(ii+1) - mesh%cells_edges_start(ii)
     do jj=mesh%cells_edges_start(ii),mesh%cells_edges_start(ii+1)-1
         ceentry = mesh%cells_edges(jj)
         print *, 'edge = ',ceentry,' : ',mesh%edges_c1(ceentry),mesh%edges_c2(ceentry),' sign = ',mesh%cells_edges_sign(jj)

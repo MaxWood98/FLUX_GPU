@@ -78,7 +78,11 @@ if (options%mode == 'solve') then !primal solve
     end if 
     call flux_flow_solve(mesh,options)
 
-    
+    !post-process 
+    ! call write_vtk(mesh,options,'flow.vtk')
+    call write_vtu(mesh,options,'flow.vtu')
+    call write_flow_field('flowfield',mesh)
+    call write_forces('forces',mesh)
 elseif (options%mode == 'adjoint') then !adjoint solve
 
 end if 
