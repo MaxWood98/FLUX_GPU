@@ -1,5 +1,9 @@
 #build arguments
-buildargs = -O0 -Wall -Mbounds -Mbackslash -acc -Minfo=accel -gpu=cc89
+# buildargs = -O0 -Wall -Mbounds -Mbackslash -acc -Minfo=accel -gpu=cc89
+# buildargs = -O0 -Wall -Mbounds -Mbackslash -acc -gpu=cc89
+# buildargs = -O0 -Wall -Mbackslash
+buildargs = -O3 -Mbackslash -acc -Minfo=accel -gpu=cc89
+
 
 #build settings
 buildsettings = -module obj
@@ -12,8 +16,10 @@ OBJS = $(addprefix $(OBJDIR), \
 		io_utilities_module.o\
 		flux_data.o\
 		flux_geometry.o\
-		flux_io.o\
+		flux_flow.o\
 		flux_mesh.o\
+		flux_edge_flux.o\
+		flux_io.o\
 		flux_solve.o\
 		)
 

@@ -8,6 +8,7 @@ program flux2d
 use flux_io
 use flux_data
 use flux_mesh
+use flux_solve
 implicit none 
 
 !variables
@@ -65,11 +66,19 @@ end if
 if (options%cdisplay) then
     write(*,'(A)') '--> initialising'
 end if 
-
+call allocate_mesh_flowvars(mesh)
+call initialise_flow(mesh,options)
 
 !mode switch 
 if (options%mode == 'solve') then !primal solve
 
+    !solve 
+    if (options%cdisplay) then
+        write(*,'(A)') '--> solving'
+    end if 
+    call flux_flow_solve(mesh,options)
+
+    
 elseif (options%mode == 'adjoint') then !adjoint solve
 
 end if 

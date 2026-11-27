@@ -9,6 +9,107 @@ use flux_data
 use flux_geometry
 contains
 
+
+!allocate mesh gpu ===============
+subroutine allocate_mesh_gpu(mesh)
+implicit none 
+
+!variables - inout 
+type(mesh_type) :: mesh
+
+!copy the mesh object
+!$acc enter data copyin(mesh)
+
+!copy the allocated arrays
+!$acc enter data copyin( &
+!$acc& mesh%rho, &
+!$acc& mesh%u, &
+!$acc& mesh%v, &
+!$acc& mesh%p, &
+!$acc& mesh%e, &
+!$acc& mesh%cp, &
+!$acc& mesh%mach, &
+!$acc& mesh%edges_length, &
+!$acc& mesh%edges_nx, &
+!$acc& mesh%edges_ny, &
+!$acc& mesh%edges_dx, &
+!$acc& mesh%edges_dy, &
+!$acc& mesh%edges_c1, &
+!$acc& mesh%edges_c2, &
+!$acc& mesh%cells_edges_start, &
+!$acc& mesh%cells_edges, &
+!$acc& mesh%cells_edges_sign, &
+!$acc& mesh%cells_volume)
+
+!allocate the temporary solution arrays on the gpu 
+!$acc enter data create(mesh%w10)
+!$acc enter data create(mesh%w20)
+!$acc enter data create(mesh%w30)
+!$acc enter data create(mesh%w40)
+!$acc enter data create(mesh%w1)
+!$acc enter data create(mesh%w2)
+!$acc enter data create(mesh%w3)
+!$acc enter data create(mesh%w4)
+!$acc enter data create(mesh%cells_dt)
+!$acc enter data create(mesh%residual)
+
+!$acc enter data create(mesh%edges_r1)
+!$acc enter data create(mesh%edges_r2)
+!$acc enter data create(mesh%edges_r3)
+!$acc enter data create(mesh%edges_r4)
+
+!$acc enter data create(mesh%edges_d1)
+!$acc enter data create(mesh%edges_d2)
+!$acc enter data create(mesh%edges_d3)
+!$acc enter data create(mesh%edges_d4)
+!$acc enter data create(mesh%edges_specrad)
+end subroutine allocate_mesh_gpu
+
+!allocate mesh flowvars ===============
+subroutine allocate_mesh_flowvars(mesh)
+implicit none 
+
+!variables - inout 
+type(mesh_type) :: mesh
+
+!allocate
+allocate(mesh%rho(mesh%ncell))
+allocate(mesh%u(mesh%ncell))
+allocate(mesh%v(mesh%ncell))
+allocate(mesh%p(mesh%ncell))
+allocate(mesh%e(mesh%ncell))
+allocate(mesh%cp(mesh%ncell))
+allocate(mesh%mach(mesh%ncell))
+
+allocate(mesh%cells_dt(mesh%ncell))
+allocate(mesh%residual(mesh%ncell))
+
+
+allocate(mesh%w10(mesh%ncell))
+allocate(mesh%w20(mesh%ncell))
+allocate(mesh%w30(mesh%ncell))
+allocate(mesh%w40(mesh%ncell))
+allocate(mesh%w1(mesh%ncell))
+allocate(mesh%w2(mesh%ncell))
+allocate(mesh%w3(mesh%ncell))
+allocate(mesh%w4(mesh%ncell))
+
+allocate(mesh%edges_r1(mesh%nedge))
+allocate(mesh%edges_r2(mesh%nedge))
+allocate(mesh%edges_r3(mesh%nedge))
+allocate(mesh%edges_r4(mesh%nedge))
+
+
+allocate(mesh%edges_d1(mesh%nedge))
+allocate(mesh%edges_d2(mesh%nedge))
+allocate(mesh%edges_d3(mesh%nedge))
+allocate(mesh%edges_d4(mesh%nedge))
+allocate(mesh%edges_specrad(mesh%nedge))
+
+
+
+end subroutine allocate_mesh_flowvars
+
 !initialise mesh ===============
 subroutine initialise_mesh(mesh)
 implicit none
