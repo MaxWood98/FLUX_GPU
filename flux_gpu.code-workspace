@@ -6,7 +6,7 @@
 	],
 	"settings": {
 		"fortran.linter.modOutput": "${workspaceFolder}/obj_lint",
-		"fortran.fortls.path": "fortls",
+		"fortran.fortls.path": "/home/max/Documents/Code/python_venvs/fortls_env/bin/fortls",
 		"fortran.linter.compiler": "gfortran",
 		"fortran.linter.extraArgs": [
 			"-Wall",
@@ -16,4 +16,5 @@
 		"makefile.extensionOutputFolder": "./.vscode",
 		"makefile.configureOnOpen": false
 	},
+	
 }
