@@ -51,6 +51,8 @@ type mesh_type
     real(dp), dimension(:), allocatable :: edges_d1,edges_d2,edges_d3,edges_d4,edges_specrad
     real(dp), dimension(:), allocatable :: edges_pn,edges_pd
 
+    real(dp), dimension(:), allocatable :: psi0,psi,psi_rho,psi_u,psi_v,psi_e,psi_dRdw_prd
+    
 end type mesh_type
 
 !mesh type (complex)

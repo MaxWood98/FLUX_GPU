@@ -179,121 +179,121 @@ contains
 ! return 
 ! end subroutine get_drhodw_dvelndw
 
-! !dCddW (drag objective) ===============
-! subroutine cd_objective(mesh,options,dJdW,dJdX)
-! implicit none 
+!dCddW (drag objective) ===============
+subroutine cd_objective(mesh,options,dJdW,dJdX)
+implicit none 
 
-! !variables - inout
-! type(flux_mesh) :: mesh 
-! type(flux_options) :: options 
-! real(dp), dimension(:), allocatable :: dJdW,dJdX
+!variables - inout
+type(mesh_type) :: mesh 
+type(options_type) :: options 
+real(dp), dimension(:), allocatable :: dJdW,dJdX
 
-! !variables - local 
-! integer(in64) :: cc,ee 
-! real(dp) :: gradc,gw1,gw2,gw3,gw4,wcos,wsin
-! real(dp) :: dcddp(mesh%ncell)
+!variables - local 
+integer(in64) :: cc,ee 
+real(dp) :: gradc,gw1,gw2,gw3,gw4,wcos,wsin
+real(dp) :: dcddp(mesh%ncell)
 
-! !allocate the jacobians
-! allocate(dJdW(4*mesh%ncell))
-! allocate(dJdX(2*mesh%nvertex))
-! dJdW(:) = 0.0d0 
-! dJdX(:) = 0.0d0 
+!allocate the jacobians
+allocate(dJdW(4*mesh%ncell))
+allocate(dJdX(2*mesh%nvertex))
+dJdW(:) = 0.0d0 
+dJdX(:) = 0.0d0 
 
-! !get the pressure coefficient 
-! do cc=1,mesh%ncell
-!     call prim2con(mesh%rho(cc),mesh%u(cc),mesh%v(cc),mesh%p(cc),options%gamma,mesh%w1(cc),mesh%w2(cc),mesh%w3(cc),mesh%w4(cc))
-!     mesh%cp(cc) = pressure_coefficient(mesh%p(cc),options)
-! end do 
+!get the pressure coefficient 
+do cc=1,mesh%ncell
+    call prim2con(mesh%rho(cc),mesh%u(cc),mesh%v(cc),mesh%p(cc),options%gamma,mesh%w1(cc),mesh%w2(cc),mesh%w3(cc),mesh%w4(cc))
+    mesh%cp(cc) = pressure_coefficient(mesh%p(cc),options)
+end do 
 
-! !set incidence weightings
-! wcos = cos(options%aoarad)
-! wsin = sin(options%aoarad)
+!set incidence weightings
+wcos = cos(options%aoarad)
+wsin = sin(options%aoarad)
 
-! !contribution from each surface edge (dcx/dcp)*(dcp/dp) = dcddp
-! mesh%cd = 0.0d0 
-! dcddp(:) = 0.0d0 
-! do ee=1,mesh%nedge
-!     if (mesh%edges(ee)%c2 == -1) then 
+!contribution from each surface edge (dcx/dcp)*(dcp/dp) = dcddp
+mesh%cd = 0.0d0 
+dcddp(:) = 0.0d0 
+do ee=1,mesh%nedge
+    if (mesh%edges_c2(ee) == -1) then 
 
-!         !accumulate cd
-!         mesh%cd = mesh%cd + (wcos*mesh%edges(ee)%dy - wsin*mesh%edges(ee)%dx)*mesh%cp(mesh%edges(ee)%c1)
+        !accumulate cd
+        mesh%cd = mesh%cd + (wcos*mesh%edges_dy(ee) - wsin*mesh%edges_dx(ee))*mesh%cp(mesh%edges_c1(ee))
 
-!         !accumulate dcddp
-!         gradc = (wcos*mesh%edges(ee)%dy - wsin*mesh%edges(ee)%dx)*(2.0d0/(options%gamma*options%pinf*options%machinf*options%machinf))
-!         dcddp(mesh%edges(ee)%c1) = dcddp(mesh%edges(ee)%c1) + gradc
+        !accumulate dcddp
+        gradc = (wcos*mesh%edges_dy(ee) - wsin*mesh%edges_dx(ee))*(2.0d0/(options%gamma*options%pinf*options%machinf*options%machinf))
+        dcddp(mesh%edges_c1(ee)) = dcddp(mesh%edges_c1(ee)) + gradc
 
-!         !accumulate dJdX x (dcydx -> dcydy = 0)
-!         dJdX(mesh%edges(ee)%v1) = dJdX(mesh%edges(ee)%v1) + wsin*mesh%cp(mesh%edges(ee)%c1)
-!         dJdX(mesh%edges(ee)%v2) = dJdX(mesh%edges(ee)%v2) - wsin*mesh%cp(mesh%edges(ee)%c1) 
+        !accumulate dJdX x (dcydx -> dcydy = 0)
+        dJdX(mesh%edges_v1(ee)) = dJdX(mesh%edges_v1(ee)) + wsin*mesh%cp(mesh%edges_c1(ee))
+        dJdX(mesh%edges_v2(ee)) = dJdX(mesh%edges_v2(ee)) - wsin*mesh%cp(mesh%edges_c1(ee)) 
 
-!         !accumulate dJdX y (dcxdy -> dcxdx = 0)
-!         dJdX(mesh%edges(ee)%v1+mesh%nvertex) = dJdX(mesh%edges(ee)%v1+mesh%nvertex) - wcos*mesh%cp(mesh%edges(ee)%c1)
-!         dJdX(mesh%edges(ee)%v2+mesh%nvertex) = dJdX(mesh%edges(ee)%v2+mesh%nvertex) + wcos*mesh%cp(mesh%edges(ee)%c1)
-!     end if 
-! end do 
+        !accumulate dJdX y (dcxdy -> dcxdx = 0)
+        dJdX(mesh%edges_v1(ee)+mesh%nvertex) = dJdX(mesh%edges_v1(ee)+mesh%nvertex) - wcos*mesh%cp(mesh%edges_c1(ee))
+        dJdX(mesh%edges_v2(ee)+mesh%nvertex) = dJdX(mesh%edges_v2(ee)+mesh%nvertex) + wcos*mesh%cp(mesh%edges_c1(ee))
+    end if 
+end do 
 
-! !evaluate the jacobian
-! do cc=1,mesh%ncell
+!evaluate the jacobian
+do cc=1,mesh%ncell
 
-!     !evaluate the gradient of pressure wrt to each conservative variable
-!     call get_dpdw(mesh,options,cc,gw1,gw2,gw3,gw4)
+    !evaluate the gradient of pressure wrt to each conservative variable
+    call get_dpdw(mesh,options,cc,gw1,gw2,gw3,gw4)
 
-!     !populate dJdW
-!     dJdW(cc) = dcddp(cc)*gw1
-!     dJdW(cc+mesh%ncell) = dcddp(cc)*gw2
-!     dJdW(cc+2*mesh%ncell) = dcddp(cc)*gw3
-!     dJdW(cc+3*mesh%ncell) = dcddp(cc)*gw4
-! end do 
+    !populate dJdW
+    dJdW(cc) = dcddp(cc)*gw1
+    dJdW(cc+mesh%ncell) = dcddp(cc)*gw2
+    dJdW(cc+2*mesh%ncell) = dcddp(cc)*gw3
+    dJdW(cc+3*mesh%ncell) = dcddp(cc)*gw4
+end do 
 
-! !display 
-! if (options%cdisplay) then
-!     write(*,'(A,f16.14,A)') '    {cd = ',mesh%cd,'}' 
-! end if 
-! return 
-! end subroutine cd_objective
+!display 
+if (options%cdisplay) then
+    write(*,'(A,f16.14,A)') '    {cd = ',mesh%cd,'}' 
+end if 
+return 
+end subroutine cd_objective
 
-! !get dpdw in cell c ===============
-! subroutine get_dpdw(mesh,options,c,gw1,gw2,gw3,gw4)
-! implicit none 
+!get dpdw in cell c ===============
+subroutine get_dpdw(mesh,options,c,gw1,gw2,gw3,gw4)
+implicit none 
 
-! !variables - inout
-! integer(in64) :: c
-! real(dp) :: gw1,gw2,gw3,gw4
-! type(flux_mesh) :: mesh 
-! type(flux_options) :: options 
+!variables - inout
+integer(in64) :: c
+real(dp) :: gw1,gw2,gw3,gw4
+type(mesh_type) :: mesh 
+type(options_type) :: options 
 
-! !variables - local 
-! real(dp) :: w1,w2,w3,w4,h
-! complex(dp) :: rhoc,uc,vc,pc,ec,gammac
+!variables - local 
+real(dp) :: w1,w2,w3,w4,h
+complex(dp) :: rhoc,uc,vc,pc,ec,gammac
 
-! !set the complex step stepsize
-! h = 1e-40_dp  
+!set the complex step stepsize
+h = 1e-40_dp  
 
-! !get complex gamma
-! gammac = cmplx(options%gamma,0.0d0,dp)
+!get complex gamma
+gammac = cmplx(options%gamma,0.0d0,dp)
 
-! !extract the conservative variables 
-! w1 = mesh%w1(c)
-! w2 = mesh%w2(c)
-! w3 = mesh%w3(c)
-! w4 = mesh%w4(c)
+!extract the conservative variables 
+w1 = mesh%w1(c)
+w2 = mesh%w2(c)
+w3 = mesh%w3(c)
+w4 = mesh%w4(c)
 
-! !evaluate the gradients 
-! call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,h,dp),cmplx(w2,0.0d0,dp),cmplx(w3,0.0d0,dp),cmplx(w4,0.0d0,dp))
-! gw1 = aimag(pc)/h
-! call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,0.0d0,dp),cmplx(w2,h,dp),cmplx(w3,0.0d0,dp),cmplx(w4,0.0d0,dp))
-! gw2 = aimag(pc)/h
-! call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,0.0d0,dp),cmplx(w2,0.0d0,dp),cmplx(w3,h,dp),cmplx(w4,0.0d0,dp))
-! gw3 = aimag(pc)/h
-! call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,0.0d0,dp),cmplx(w2,0.0d0,dp),cmplx(w3,0.0d0,dp),cmplx(w4,h,dp))
-! gw4 = aimag(pc)/h
+!evaluate the gradients 
+call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,h,dp),cmplx(w2,0.0d0,dp),cmplx(w3,0.0d0,dp),cmplx(w4,0.0d0,dp))
+gw1 = aimag(pc)/h
+call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,0.0d0,dp),cmplx(w2,h,dp),cmplx(w3,0.0d0,dp),cmplx(w4,0.0d0,dp))
+gw2 = aimag(pc)/h
+call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,0.0d0,dp),cmplx(w2,0.0d0,dp),cmplx(w3,h,dp),cmplx(w4,0.0d0,dp))
+gw3 = aimag(pc)/h
+call con2prim_cpx(rhoc,uc,vc,pc,ec,gammac,cmplx(w1,0.0d0,dp),cmplx(w2,0.0d0,dp),cmplx(w3,0.0d0,dp),cmplx(w4,h,dp))
+gw4 = aimag(pc)/h
 
-! !debug fd check --
-! ! call con2prim(rhop,up,vp,pp,ep,options%gamma,w1+1e-8,w2,w3,w4)
-! ! print *, (pp - mesh%p(c))/1e-8
-! !debug fd check --
-! return 
-! end subroutine get_dpdw
+!debug fd check --
+! call con2prim(rhop,up,vp,pp,ep,options%gamma,w1+1e-8,w2,w3,w4)
+! print *, (pp - mesh%p(c))/1e-8
+!debug fd check --
+return 
+end subroutine get_dpdw
 
 !colour cells ===============
 subroutine colour_cells(mesh,options)
@@ -557,9 +557,23 @@ integer(in64) :: column_offset_index
 real(dp) :: h
 complex(dp) :: w10(mesh_cpx%ncell),w20(mesh_cpx%ncell),w30(mesh_cpx%ncell),w40(mesh_cpx%ncell)
 complex(dp) :: pr1c(mesh_cpx%ncell),pr2c(mesh_cpx%ncell),pr3c(mesh_cpx%ncell),pr4c(mesh_cpx%ncell)
+! complex(dp), dimension(:), allocatable :: pr1c,pr2c,pr3c,pr4c
+complex(dp) :: pr1ct,pr2ct,pr3ct,pr4ct
 
 !define the complex stepsize
 h = 1e-40_dp 
+
+
+! allocate(pr1c(mesh_cpx%ncell))
+! allocate(pr2c(mesh_cpx%ncell))
+! allocate(pr3c(mesh_cpx%ncell))
+! allocate(pr4c(mesh_cpx%ncell))
+
+
+!!$acc enter data copyin(h)
+!$acc enter data create(pr1c,pr2c,pr3c,pr4c)
+!$acc enter data create(w10,w20,w30,w40)
+
 
 !initialise dissipation
 mesh_cpx%edges_d1(:) = cmplx(0.0d0,0.0d0,dp) 
@@ -568,13 +582,16 @@ mesh_cpx%edges_d3(:) = cmplx(0.0d0,0.0d0,dp)
 mesh_cpx%edges_d4(:) = cmplx(0.0d0,0.0d0,dp) 
 
 !initialise conservative variables
+!$acc parallel loop
 do cc=1,mesh_cpx%ncell
     call prim2con_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
+    w10(cc) = mesh_cpx%w1(cc)
+    w20(cc) = mesh_cpx%w2(cc)
+    w30(cc) = mesh_cpx%w3(cc)
+    w40(cc) = mesh_cpx%w4(cc)
 end do 
-w10 = mesh_cpx%w1 
-w20 = mesh_cpx%w2 
-w30 = mesh_cpx%w3 
-w40 = mesh_cpx%w4 
+!$acc update self(mesh_cpx%w1,mesh_cpx%w2,mesh_cpx%w3,mesh_cpx%w4)
+!$acc update self(w10,w20,w30,w40)
 
 !allocate the sparse flow jacobian 
 dRdW%nnz = (sum(mesh_cpx%cells_ncadj) + mesh_cpx%ncell)*16 
@@ -605,6 +622,7 @@ do clr=1,ncolour
 
         !perturb variables 
         !!$OMP parallel do 
+        !$acc parallel loop
         do cc=1,mesh_cpx%ncell
             if (mesh_cpx%cells_colour(cc) == clr) then 
                 if (vv == 1) then 
@@ -620,6 +638,7 @@ do clr=1,ncolour
         end do 
         !!$OMP end parallel do 
         !!$OMP parallel do 
+        !$acc parallel loop
         do cc=1,mesh_cpx%ncell
             call con2prim_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),mesh_cpx%e(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
         end do 
@@ -630,110 +649,123 @@ do clr=1,ncolour
         call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
         !!$OMP end parallel 
         !!$OMP parallel do private(ee)
+        !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct)
         do cc=1,mesh_cpx%ncell
-            pr1c(cc) = cmplx(0.0d0,0.0d0,dp) 
-            pr2c(cc) = cmplx(0.0d0,0.0d0,dp) 
-            pr3c(cc) = cmplx(0.0d0,0.0d0,dp) 
-            pr4c(cc) = cmplx(0.0d0,0.0d0,dp) 
+            pr1ct = cmplx(0.0d0,0.0d0,dp) 
+            pr2ct = cmplx(0.0d0,0.0d0,dp) 
+            pr3ct = cmplx(0.0d0,0.0d0,dp) 
+            pr4ct = cmplx(0.0d0,0.0d0,dp) 
             do ee=mesh_cpx%cells_edges_start(cc),mesh_cpx%cells_edges_start(cc+1)-1
-                pr1c(cc) = pr1c(cc) + (mesh_cpx%edges_r1(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr2c(cc) = pr2c(cc) + (mesh_cpx%edges_r2(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr3c(cc) = pr3c(cc) + (mesh_cpx%edges_r3(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr4c(cc) = pr4c(cc) + (mesh_cpx%edges_r4(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                pr1ct = pr1ct + (mesh_cpx%edges_r1(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                pr2ct = pr2ct + (mesh_cpx%edges_r2(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                pr3ct = pr3ct + (mesh_cpx%edges_r3(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                pr4ct = pr4ct + (mesh_cpx%edges_r4(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
             end do 
+            pr1c(cc) = pr1ct
+            pr2c(cc) = pr2ct
+            pr3c(cc) = pr3ct
+            pr4c(cc) = pr4ct
 
-
-            ! do ee=1,mesh_cpx%cells(cc)%nedge
-            !     pr1c(cc) = pr1c(cc) + (mesh_cpx%edges_r1(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
-            !     pr2c(cc) = pr2c(cc) + (mesh_cpx%edges_r2(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
-            !     pr3c(cc) = pr3c(cc) + (mesh_cpx%edges_r3(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
-            !     pr4c(cc) = pr4c(cc) + (mesh_cpx%edges_r4(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
+            ! pr1c(cc) = cmplx(0.0d0,0.0d0,dp) 
+            ! pr2c(cc) = cmplx(0.0d0,0.0d0,dp) 
+            ! pr3c(cc) = cmplx(0.0d0,0.0d0,dp) 
+            ! pr4c(cc) = cmplx(0.0d0,0.0d0,dp) 
+            ! do ee=mesh_cpx%cells_edges_start(cc),mesh_cpx%cells_edges_start(cc+1)-1
+            !     pr1c(cc) = pr1c(cc) + (mesh_cpx%edges_r1(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+            !     pr2c(cc) = pr2c(cc) + (mesh_cpx%edges_r2(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+            !     pr3c(cc) = pr3c(cc) + (mesh_cpx%edges_r3(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+            !     pr4c(cc) = pr4c(cc) + (mesh_cpx%edges_r4(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
             ! end do 
         end do
         !!$OMP end parallel do 
 
+        !$acc update self(pr1c,pr2c,pr3c,pr4c)
+
+
+
         !extract non-zero values and populate the flow jacobian 
-        ! do cc=1,mesh_cpx%ncell
-        !     if (mesh_cpx%cells_colour(cc) == clr) then 
+        do cc=1,mesh_cpx%ncell
+            if (mesh_cpx%cells_colour(cc) == clr) then 
                 
-        !         !reset the column index offset
-        !         column_offset_index = 0 
+                !reset the column index offset
+                column_offset_index = 0 
 
-        !         !get the location of the start of this column in the sparse structure
-        !         r0 = (sum(mesh_cpx%cells_nadj(1:cc-1)) + cc - 1)*4 + nblock*(vv - 1) + 1
+                !get the location of the start of this column in the sparse structure
+                r0 = (sum(mesh_cpx%cells_ncadj(1:cc-1)) + cc - 1)*4 + nblock*(vv - 1) + 1
 
-        !         !get the column corrsponding to this cell cc and this conservative variable vv
-        !         col = cc + (vv - 1)*mesh_cpx%ncell
+                !get the column corrsponding to this cell cc and this conservative variable vv
+                col = cc + (vv - 1)*mesh_cpx%ncell
 
-        !         !extract each residual for this cell
-        !         do rr=1,4
+                !extract each residual for this cell
+                do rr=1,4
 
-        !             !get the row index of this entry 
-        !             row = cc + (rr - 1)*mesh_cpx%ncell
+                    !get the row index of this entry 
+                    row = cc + (rr - 1)*mesh_cpx%ncell
                     
-        !             !get the col_offset of the entry for this cell in this column
-        !             col_offset = column_offset_index
-        !             column_offset_index = column_offset_index + 1
+                    !get the col_offset of the entry for this cell in this column
+                    col_offset = column_offset_index
+                    column_offset_index = column_offset_index + 1
 
-        !             !insert the values
-        !             if (rr == 1) then 
-        !                 dRdW%value(r0 + col_offset) = aimag(pr1c(cc))/h
-        !             elseif (rr == 2) then 
-        !                 dRdW%value(r0 + col_offset) = aimag(pr2c(cc))/h
-        !             elseif (rr == 3) then 
-        !                 dRdW%value(r0 + col_offset) = aimag(pr3c(cc))/h
-        !             elseif (rr == 4) then 
-        !                 dRdW%value(r0 + col_offset) = aimag(pr4c(cc))/h
-        !             end if 
-        !             dRdW%column(r0 + col_offset) = col
-        !             dRdW%row(r0 + col_offset) = row
-        !         end do 
+                    !insert the values
+                    if (rr == 1) then 
+                        dRdW%value(r0 + col_offset) = aimag(pr1c(cc))/h
+                    elseif (rr == 2) then 
+                        dRdW%value(r0 + col_offset) = aimag(pr2c(cc))/h
+                    elseif (rr == 3) then 
+                        dRdW%value(r0 + col_offset) = aimag(pr3c(cc))/h
+                    elseif (rr == 4) then 
+                        dRdW%value(r0 + col_offset) = aimag(pr4c(cc))/h
+                    end if 
+                    dRdW%column(r0 + col_offset) = col
+                    dRdW%row(r0 + col_offset) = row
+                end do 
 
-        !         !extract each residual for this cells adjacent cells
-        !         do aa=1,mesh_cpx%cells(cc)%nedge
+                !extract each residual for this cells adjacent cells
+                do aa=mesh_cpx%cells_edges_start(cc),mesh_cpx%cells_edges_start(cc+1)-1
+                    
+                    !get the adjacent cell 
+                    if (mesh_cpx%edges_c1(mesh_cpx%cells_edges(aa)) .NE. cc) then 
+                        cadj = mesh_cpx%edges_c1(mesh_cpx%cells_edges(aa))
+                    else
+                        cadj = mesh_cpx%edges_c2(mesh_cpx%cells_edges(aa))
+                    end if 
+                    if (cadj .LT. 0) then !skip if boundary condition 
+                        cycle 
+                    end if 
 
-        !             !get the adjacent cell 
-        !             if (mesh_cpx%edges(mesh_cpx%cells(cc)%edge(aa))%c1 .NE. cc) then 
-        !                 cadj = mesh_cpx%edges(mesh_cpx%cells(cc)%edge(aa))%c1 
-        !             else
-        !                 cadj = mesh_cpx%edges(mesh_cpx%cells(cc)%edge(aa))%c2 
-        !             end if 
-        !             if (cadj .LT. 0) then !skip if boundary condition 
-        !                 cycle 
-        !             end if 
-
-        !             !extract each residual for this cell
-        !             do rr=1,4
+                    !extract each residual for this cell
+                    do rr=1,4
                         
-        !                 !get the row index of this entry 
-        !                 row = cadj + (rr - 1)*mesh_cpx%ncell
+                        !get the row index of this entry 
+                        row = cadj + (rr - 1)*mesh_cpx%ncell
 
-        !                 !get the col_offset of the entry for this cell in this column
-        !                 col_offset = column_offset_index
-        !                 column_offset_index = column_offset_index + 1
+                        !get the col_offset of the entry for this cell in this column
+                        col_offset = column_offset_index
+                        column_offset_index = column_offset_index + 1
 
-        !                 !insert the values
-        !                 if (rr == 1) then 
-        !                     dRdW%value(r0 + col_offset) = aimag(pr1c(cadj))/h
-        !                 elseif (rr == 2) then 
-        !                     dRdW%value(r0 + col_offset) = aimag(pr2c(cadj))/h
-        !                 elseif (rr == 3) then 
-        !                     dRdW%value(r0 + col_offset) = aimag(pr3c(cadj))/h
-        !                 elseif (rr == 4) then 
-        !                     dRdW%value(r0 + col_offset) = aimag(pr4c(cadj))/h
-        !                 end if 
-        !                 dRdW%column(r0 + col_offset) = col
-        !                 dRdW%row(r0 + col_offset) = row
-        !             end do 
-        !         end do 
+                        !insert the values
+                        if (rr == 1) then 
+                            dRdW%value(r0 + col_offset) = aimag(pr1c(cadj))/h
+                        elseif (rr == 2) then 
+                            dRdW%value(r0 + col_offset) = aimag(pr2c(cadj))/h
+                        elseif (rr == 3) then 
+                            dRdW%value(r0 + col_offset) = aimag(pr3c(cadj))/h
+                        elseif (rr == 4) then 
+                            dRdW%value(r0 + col_offset) = aimag(pr4c(cadj))/h
+                        end if 
+                        dRdW%column(r0 + col_offset) = col
+                        dRdW%row(r0 + col_offset) = row
+                    end do 
+                end do 
                 
-        !         !set the column end pointer 
-        !         dRdW%col_pointer(col+1) = r0 + col_offset + 1
-        !     end if 
-        ! end do 
+                !set the column end pointer 
+                dRdW%col_pointer(col+1) = r0 + col_offset + 1
+            end if 
+        end do 
 
         !reset variables 
-        !$OMP parallel do 
+        !!$OMP parallel do 
+        !$acc parallel loop gang 
         do cc=1,mesh_cpx%ncell
             if (mesh_cpx%cells_colour(cc) == clr) then 
                 if (vv == 1) then 
@@ -747,20 +779,24 @@ do clr=1,ncolour
                 end if 
             end if  
         end do 
-        !$OMP end parallel do 
+        !!$OMP end parallel do 
     end do 
 end do 
 
-! !reset the primative variables 
-! mesh_cpx%w1 = w10 
-! mesh_cpx%w2 = w20 
-! mesh_cpx%w3 = w30 
-! mesh_cpx%w4 = w40 
-! !$OMP parallel do 
-! do cc=1,mesh_cpx%ncell
-!     call con2prim_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),mesh_cpx%e(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
-! end do 
-! !$OMP end parallel do 
+!reset the primative variables 
+mesh_cpx%w1 = w10 
+mesh_cpx%w2 = w20 
+mesh_cpx%w3 = w30 
+mesh_cpx%w4 = w40 
+!!$OMP parallel do 
+do cc=1,mesh_cpx%ncell
+    call con2prim_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),mesh_cpx%e(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
+end do 
+!!$OMP end parallel do 
+
+!$acc exit data delete(pr1c,pr2c,pr3c,pr4c)
+!$acc exit data delete(w10,w20,w30,w40)
+
 return 
 end subroutine build_flow_jacobian_sparse
 
@@ -924,77 +960,6 @@ end subroutine build_flow_jacobian_sparse
 ! return 
 ! end subroutine build_grid_jacobian_sparse
 
-! !rk iterate ===============
-! subroutine rk_iterate_adj(dRdW_sp,dJdW,mesh,options,cell_timestep,nanflag)
-! implicit none 
-
-! !variables - inout
-! logical :: nanflag
-! type(flux_mesh) :: mesh 
-! type(flux_options) :: options 
-! type(csc_matrix) :: dRdW_sp
-! real(dp) :: dJdW(4*mesh%ncell),cell_timestep(4*mesh%ncell)
-
-! !variables - local
-! integer(in64) :: rr,cc
-
-! !store the initial psi
-! !$OMP single
-! mesh%psi0 = mesh%psi 
-! !$OMP end single
-
-! !iterate
-! do rr=1,options%rk_niter
-
-!     !evaluate the residual 
-!     call csc_vector_product(dRdW_sp,mesh%psi,mesh%psi_dRdw_prd)
-
-!     !evaluate dissipation if enabled
-
-
-
-!     !step each cell 
-!     !$OMP do schedule(static) 
-!     do cc=1,4*mesh%ncell
-!         mesh%psi(cc) = mesh%psi0(cc) - rk4_alpha(rr)*cell_timestep(cc)*(mesh%psi_dRdw_prd(cc) - dJdW(cc))
-!         if (ieee_is_nan(mesh%psi(cc))) then 
-!             print *, 'cell nan: ',cc
-!             nanflag = .true.
-!         end if 
-!     end do 
-!     !$OMP end do 
-! end do 
-
-! !store the mesh residual
-! !$OMP single
-! mesh%residual = mesh%psi_dRdw_prd(1:mesh%ncell) - dJdW(1:mesh%ncell)
-! !$OMP end single
-! return 
-! end subroutine rk_iterate_adj
-
-! !csc vector product ===============
-! subroutine csc_vector_product(matrix,vector,result)
-! implicit none 
-
-! !variables inout
-! type(csc_matrix) :: matrix
-! real(dp) :: vector(matrix%nrow),result(matrix%ncol)
-
-! !variables local 
-! integer(in64) :: ii,jj
-
-! !evaluate
-! !$OMP do schedule(static) private(jj)
-! do ii=1,matrix%ncol
-!     result(ii) = 0.0d0 
-!     do jj=matrix%col_pointer(ii),matrix%col_pointer(ii+1)-1
-!         result(ii) = result(ii) + matrix%value(jj)*vector(matrix%row(jj))
-!     end do 
-! end do 
-! !$OMP end do 
-! return 
-! end subroutine csc_vector_product
-
 !construct complex mesh
 subroutine construct_complex_mesh(mesh_cpx,mesh,options)
 implicit none 
@@ -1118,6 +1083,82 @@ mesh_cpx%vertices_colour = mesh%vertices_colour
 return 
 end subroutine construct_complex_mesh
 
+!rk iterate ===============
+subroutine rk_iterate_adj(dRdW_sp,dJdW,mesh,options,cell_timestep)
+implicit none 
+
+!variables - inout
+type(mesh_type) :: mesh 
+type(options_type) :: options 
+type(csc_matrix) :: dRdW_sp
+real(dp) :: dJdW(4*mesh%ncell),cell_timestep(4*mesh%ncell)
+
+!variables - local
+integer(in64) :: rr,cc
+
+!store the initial psi
+!!$OMP single
+!$acc parallel loop 
+do cc=1,4*mesh%ncell
+    mesh%psi0(cc) = mesh%psi(cc)
+end do  
+!!$OMP end single
+
+!iterate
+do rr=1,options%rk_niter
+
+    !evaluate the residual 
+    call csc_vector_product(dRdW_sp,mesh%psi,mesh%psi_dRdw_prd)
+
+    !evaluate dissipation if enabled
+
+
+    !step each cell 
+    !!$OMP do schedule(static) 
+
+    !$acc parallel loop 
+    do cc=1,4*mesh%ncell
+        mesh%psi(cc) = mesh%psi0(cc) - rk4_alpha(rr)*cell_timestep(cc)*(mesh%psi_dRdw_prd(cc) - dJdW(cc))
+    end do 
+    !!$OMP end do 
+end do 
+
+!store the mesh residual
+!!$OMP single
+
+!$acc parallel loop 
+do cc=1,mesh%ncell
+    mesh%residual(cc) = mesh%psi_dRdw_prd(cc) - dJdW(cc)
+end do 
+!!$OMP end single
+return 
+end subroutine rk_iterate_adj
+
+!csc vector product ===============
+subroutine csc_vector_product(matrix,vector,result)
+implicit none 
+
+!variables inout
+type(csc_matrix) :: matrix
+real(dp) :: vector(matrix%nrow),result(matrix%ncol)
+
+!variables local 
+integer(in64) :: ii,jj
+real(dp) :: result_temp
+
+!evaluate
+!$acc parallel loop private(jj,result_temp)
+do ii=1,matrix%ncol
+    result_temp = 0.0d0 
+    !$acc loop vector reduction(+:result_temp)
+    do jj=matrix%col_pointer(ii),matrix%col_pointer(ii+1)-1
+        result_temp = result_temp + matrix%value(jj)*vector(matrix%row(jj))
+    end do 
+    result(ii) = result_temp 
+end do 
+return 
+end subroutine csc_vector_product
+
 !flux adjoint solve ===============
 subroutine flux_adjoint_solve(mesh,options)
 implicit none 
@@ -1127,17 +1168,12 @@ type(mesh_type) :: mesh
 type(options_type) :: options
 
 !variables - local 
-logical :: nanflag,resconv
 integer(in64) :: iteration,cc,ee
-real(dp) :: psirhores,psirhores0
+real(dp) :: psirhores,psirhores0,specrad
 real(dp) :: cell_timestep(4*mesh%ncell)
 real(dp), dimension(:), allocatable :: dJdW,dJdX,dtotal
 type(csc_matrix) :: dRdW_sp,dRdX_sp
 type(mesh_type_cpx) :: mesh_cpx 
-
-! !initialise flags
-! resconv = .false.
-! nanflag = .false.
 
 !get the number of adjacent cells for each mesh cell
 call get_cells_ncadj(mesh)
@@ -1167,121 +1203,140 @@ call construct_complex_mesh(mesh_cpx,mesh,options)
 if (options%cdisplay) then
     write(*,'(A)') '--> evaluating the flow jacobian'
 end if 
+call allocate_mesh_gpu_cpx(mesh_cpx)
 call build_flow_jacobian_sparse(mesh_cpx,options,dRdW_sp)
 
-! !evaluate the flow objective jacobian 
-! if (options%cdisplay) then
-!     write(*,'(A,A)') '--> evaluating the objective gradient: ',options%adjoint_objective
-! end if 
-! if (options%adjoint_objective == 'cd') then 
-!     call cd_objective(mesh,options,dJdW,dJdX)
-! elseif (options%adjoint_objective == 'mflux') then 
-!     call mflux_objective(mesh,options,dJdW,dJdX)
-! else
-!     write(*,'(A,A)') '** invalid adjoint objective specified: ',options%adjoint_objective
-!     stop
-! end if 
+!evaluate the flow objective jacobian 
+if (options%cdisplay) then
+    write(*,'(A,A)') '--> evaluating the objective gradient: ',options%adjoint_objective
+end if 
+if (options%adjoint_objective == 'cd') then 
+    call cd_objective(mesh,options,dJdW,dJdX)
+elseif (options%adjoint_objective == 'mflux') then 
+    ! call mflux_objective(mesh,options,dJdW,dJdX)
+else
+    write(*,'(A,A)') '** invalid adjoint objective specified: ',options%adjoint_objective
+    stop
+end if 
 
-! !evalaute the adjoint timesteps for each cell
-! if (options%cdisplay) then
-!     write(*,'(A)') '--> evaluating cell adjoint timesteps'
-! end if 
-! do ee=1,mesh%nedge
-!     call edge_spectral_radius(mesh,options,ee)
-! end do 
-! do cc=1,mesh%ncell
-!     mesh%cells_specrad(cc) = 0.0d0 
-!     do ee=1,mesh%cells(cc)%nedge
-!         mesh%cells_specrad(cc) = mesh%cells_specrad(cc) + mesh%edges_specrad(mesh%cells(cc)%edge(ee))
-!     end do
-!     mesh%cells_dt(cc) = options%cfl*(mesh%cells_volume(cc)/mesh%cells_specrad(cc))
-! end do 
-! do cc=1,mesh%ncell
-!     cell_timestep(cc) = (mesh%cells_dt(cc)/mesh%cells_volume(cc))
-!     cell_timestep(cc + mesh%ncell) = cell_timestep(cc)
-!     cell_timestep(cc + 2*mesh%ncell) = cell_timestep(cc)
-!     cell_timestep(cc + 3*mesh%ncell) = cell_timestep(cc)
-! end do 
+!evalaute the adjoint timesteps for each cell
+if (options%cdisplay) then
+    write(*,'(A)') '--> evaluating cell adjoint timesteps'
+end if 
+!$acc parallel loop
+do ee=1,mesh%nedge
+    call edge_spectral_radius(mesh,options,ee)
+end do 
+!$acc parallel loop private(ee,specrad)
+do cc=1,mesh%ncell
+    specrad = 0.0d0 
+    do ee=mesh%cells_edges_start(cc),mesh%cells_edges_start(cc+1)-1
+        specrad = specrad + mesh%edges_specrad(mesh%cells_edges(ee))
+    end do 
+    mesh%cells_specrad(cc) = specrad
+    mesh%cells_dt(cc) = options%cfl*(mesh%cells_volume(cc)/specrad)
+end do 
+do cc=1,mesh%ncell
+    cell_timestep(cc) = (mesh%cells_dt(cc)/mesh%cells_volume(cc))
+    cell_timestep(cc + mesh%ncell) = cell_timestep(cc)
+    cell_timestep(cc + 2*mesh%ncell) = cell_timestep(cc)
+    cell_timestep(cc + 3*mesh%ncell) = cell_timestep(cc)
+end do 
 
-! !display
-! if (options%cdisplay) then
-!     write(*,'(A)') '--> solving'
-! end if 
+!display
+if (options%cdisplay) then
+    write(*,'(A)') '--> solving'
+end if 
 
-! !initialise psi
-! allocate(mesh%psi0(4*mesh%ncell))
-! allocate(mesh%psi(4*mesh%ncell))
-! allocate(mesh%psi_dRdw_prd(4*mesh%ncell))
-! mesh%psi0 = 0.0d0 
-! mesh%psi = 0.0d0 
-! mesh%psi_dRdw_prd = 0.0d0 
+!initialise psi
+allocate(mesh%psi0(4*mesh%ncell))
+allocate(mesh%psi(4*mesh%ncell))
+allocate(mesh%psi_dRdw_prd(4*mesh%ncell))
 
-! !initial display
-! if (options%cdisplay) then     
-!     write(*,'(A)') '    ittn    |  psirhores   '
-!     write(*,'(A)') '+-----------+-------------+'
-! end if 
+!copy mesh to the GPU
+call allocate_mesh_gpu(mesh)
+!$acc enter data create(mesh%psi0)
+!$acc enter data create(mesh%psi)
+!$acc enter data create(mesh%psi_dRdw_prd)
+!$acc parallel loop
+do cc=1,mesh%ncell
+    mesh%psi0(cc) = 0.0d0 
+    mesh%psi(cc) = 0.0d0 
+    mesh%psi_dRdw_prd(cc) = 0.0d0 
+end do 
+!$acc enter data create(mesh%residual)
+!$acc enter data copyin(cell_timestep)
 
-! !initialise the parallel region 
-! !$OMP parallel
+!copy dRdW_sp and dJdW to the GPU
+!$acc enter data copyin(dRdW_sp)
+!$acc enter data copyin(dRdW_sp%row)
+!$acc enter data copyin(dRdW_sp%column)
+!$acc enter data copyin(dRdW_sp%col_pointer)
+!$acc enter data copyin(dRdW_sp%value)
+!$acc enter data copyin(dJdW)
 
-! !solve 
-! do iteration=1,options%niter_max
+!initial display
+if (options%cdisplay) then     
+    write(*,'(A)') '    ittn    |  psirhores   '
+    write(*,'(A)') '+-----------+-------------+'
+end if 
 
-!     !convergence cycle condition
-!     if (resconv) then
-!         cycle
-!     end if
+!solve 
+do iteration=1,options%niter_max
 
-!     !nan value cycle condition 
-!     if (nanflag) then 
-!         cycle 
-!     end if
+    !rk itterate
+    call rk_iterate_adj(dRdW_sp,dJdW,mesh,options,cell_timestep)
 
-!     !rk itterate
-!     call rk_iterate_adj(dRdW_sp,dJdW,mesh,options,cell_timestep,nanflag)
+    !check convergence
+    if (iteration == 1) then 
+        psirhores0 = 0.0d0 
+        !$acc parallel loop reduction(+:psirhores0)
+        do cc=1,mesh%ncell
+            psirhores0 = psirhores0 + mesh%residual(cc)**2                    
+        end do 
+        psirhores0 = sqrt(psirhores0)
+    end if 
+    psirhores = 0.0d0 
+    !$acc parallel loop reduction(+:psirhores)
+    do cc=1,mesh%ncell
+        psirhores = psirhores + mesh%residual(cc)**2                    
+    end do 
+    psirhores = log10(sqrt(psirhores)/psirhores0)
+    mesh%psires = psirhores
+    if (psirhores .LE. options%residual_convtol) then 
+        exit
+    end if 
 
-!     !initiate single thread section
-!     !$OMP single    
+    !display 
+    if (options%cdisplay) then     
+        if (mod(iteration,100) == 0) then
+            write(*,'(A)') '    ittn    |  psirhores   '
+            write(*,'(A)') '+-----------+-------------+'
+        end if 
+        write(*,'(A,I8,A,F11.8)') '    ',iteration,'  ',psirhores
+    end if
 
-!     !check convergence
-!     if (iteration == 1) then 
-!         psirhores0 = sqrt(sum((mesh%residual)**2))
-!     end if 
-!     psirhores = log10(sqrt(sum((mesh%residual)**2))/psirhores0)
-!     mesh%psires = psirhores
-!     if (psirhores .LE. options%residual_convtol) then 
-!         resconv = .true.
-!     end if 
+    !nan exit 
+    if (ieee_is_nan(psirhores)) then 
+        exit
+    end if 
+end do 
 
-!     !display 
-!     if (options%cdisplay) then     
-!         if (mod(iteration,100) == 0) then
-!             write(*,'(A)') '    ittn    |  psirhores   '
-!             write(*,'(A)') '+-----------+-------------+'
-!         end if 
-!             write(*,'(A,I8,A,F11.8)') '    ',iteration,'  ',psirhores
-!     end if
+!retirive data from the gpu
+!$acc update self(mesh%psi,mesh%residual)
 
-!     !end single thread section
-!     !$OMP end single
-! end do 
-
-! !end the parallel region
-! !$OMP end parallel 
-
-! !extract the results to the mesh variables
-! allocate(mesh%psi_rho(mesh%ncell))
-! allocate(mesh%psi_u(mesh%ncell))
-! allocate(mesh%psi_v(mesh%ncell))
-! allocate(mesh%psi_e(mesh%ncell))
-! if (nanflag) then 
-!     mesh%psi = ieee_value(1.0d0,ieee_quiet_nan)
-! end if 
-! mesh%psi_rho = mesh%psi(1:mesh%ncell)
-! mesh%psi_u = mesh%psi(mesh%ncell+1:2*mesh%ncell)
-! mesh%psi_v = mesh%psi(2*mesh%ncell+1:3*mesh%ncell)
-! mesh%psi_e = mesh%psi(3*mesh%ncell+1:4*mesh%ncell)
+!extract the results to the mesh variables
+allocate(mesh%psi_rho(mesh%ncell))
+allocate(mesh%psi_u(mesh%ncell))
+allocate(mesh%psi_v(mesh%ncell))
+allocate(mesh%psi_e(mesh%ncell))
+if (ieee_is_nan(psirhores)) then 
+    mesh%psi = ieee_value(1.0d0,ieee_quiet_nan)
+end if 
+mesh%psi_rho = mesh%psi(1:mesh%ncell)
+mesh%psi_u = mesh%psi(mesh%ncell+1:2*mesh%ncell)
+mesh%psi_v = mesh%psi(2*mesh%ncell+1:3*mesh%ncell)
+mesh%psi_e = mesh%psi(3*mesh%ncell+1:4*mesh%ncell)
 
 ! !evaluate the grid jacobian 
 ! call build_grid_jacobian_sparse(mesh_cpx,options,dRdX_sp)

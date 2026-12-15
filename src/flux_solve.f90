@@ -150,13 +150,13 @@ do iteration=1,options%niter_max
     end if
 
     !evaluate edge spectral radii
-    !$acc parallel loop
+    !$acc parallel loop gang
     do ee=1,mesh%nedge
         call edge_spectral_radius(mesh,options,ee)
     end do 
 
     !evaluate cell spectral radii and timesteps 
-    !$acc parallel loop private(ee,specrad)
+    !$acc parallel loop gang private(ee,specrad)
     do cc=1,mesh%ncell
         specrad = 0.0d0 
         do ee=mesh%cells_edges_start(cc),mesh%cells_edges_start(cc+1)-1
@@ -236,13 +236,14 @@ integer(in64) :: rr,ee,cc
 real(dp) :: r1,r2,r3,r4,cell_stepsize
 
 !store the initial state of each cell and set the edge dissipation initial values 
-!$acc parallel loop
+!$acc parallel loop gang
 do cc=1,mesh%ncell
     mesh%w10(cc) = mesh%w1(cc)
     mesh%w20(cc) = mesh%w2(cc)
     mesh%w30(cc) = mesh%w3(cc)
     mesh%w40(cc) = mesh%w4(cc)
 end do
+!$acc parallel loop gang
 do ee=1,mesh%nedge
     mesh%edges_d1(ee) = 0.0d0 
     mesh%edges_d2(ee) = 0.0d0 
@@ -258,7 +259,7 @@ do rr=1,options%rk_niter
 
     !evaluate edge dissipations 
     if (options%rk_dissipation(rr)) then 
-        !$acc parallel loop
+        !$acc parallel loop gang
         do cc=1,mesh%ncell
             call cell_pressure_sensor(mesh,cc) 
             call cell_laplacian(mesh,cc) 
@@ -267,7 +268,7 @@ do rr=1,options%rk_niter
     end if  
 
     !timestep each cell 
-    !$acc parallel loop private(ee,r1,r2,r3,r4,cell_stepsize)
+    !$acc parallel loop gang private(ee,r1,r2,r3,r4,cell_stepsize)
     do cc=1,mesh%ncell
         r1 = 0.0d0 
         r2 = 0.0d0 
@@ -306,7 +307,7 @@ real(dp) :: velnorm,machnorm
 real(dp) :: rho1,u1,v1,p1,e1,rho2,u2,v2,p2,e2,fx1,fx2,fx3,fx4
 
 !evaluate each edge flux 
-!$acc parallel loop
+!$acc parallel loop gang 
 do ee=1,mesh%nedge
     c1 = mesh%edges_c1(ee)
     c2 = mesh%edges_c2(ee)
@@ -432,7 +433,7 @@ R_cpx = cmplx(options%R,0.0d0,dp)
 machinf_cpx = cmplx(options%machinf,0.0d0,dp)
 
 !evaluate each edge flux 
-!$acc parallel loop
+!$acc parallel loop gang
 do ee=1,mesh%nedge
     c1 = mesh%edges_c1(ee)
     c2 = mesh%edges_c2(ee)
@@ -563,7 +564,7 @@ integer(in64) :: c1,c2
 real(dp) :: s2,s4,psi0,psi1,psi01,dk2,dk4
 
 !evaluate each edge dissipation 
-!$acc parallel loop
+!$acc parallel loop gang
 do ee=1,mesh%nedge
     if (mesh%edges_c2(ee) .GT. 0) then
 

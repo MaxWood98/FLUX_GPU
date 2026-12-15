@@ -9,7 +9,7 @@ meshpath = grid_cell_naca
 #meshpath = grid_cell_cavos_rand8x8
 
 #flow conditions 
-aoadeg = 10.0
+aoadeg = 0.0
 machinf = 0.75
 gamma = 1.4
 R = 287.058
@@ -20,8 +20,8 @@ outflow_pratio = 0.0
 #solver options 
 niter_max = 5000
 cfl = 2.2
-k2 = 0.01 
-k4 = 0.001
+k2 = 0.001 
+k4 = 0.0001
 flux_method = ausm+up
 #flux_method = roe
 #flux_method = vanleer

@@ -306,26 +306,26 @@ if (options%mode == 'adjoint') then
     write(11,'(A)') '    </DataArray>'
 
 
-!     !psirho 
-!     write(11,'(A)') '    <DataArray type="Float64" Name="psi_rho" format="ascii" NumberOfComponents="1">'
-!     do ii=1,mesh%ncell
-!         write(11,'(A,E23.16)')'     ',mesh%psi_rho(ii)
-!     end do 
-!     write(11,'(A)') '    </DataArray>'
+    !psirho 
+    write(11,'(A)') '    <DataArray type="Float64" Name="psi_rho" format="ascii" NumberOfComponents="1">'
+    do ii=1,mesh%ncell
+        write(11,'(A,E23.16)')'     ',mesh%psi_rho(ii)
+    end do 
+    write(11,'(A)') '    </DataArray>'
 
-!     !psiuv 
-!     write(11,'(A)') '    <DataArray type="Float64" Name="psi_uv" format="ascii" NumberOfComponents="3">'
-!     do ii=1,mesh%ncell
-!         write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%psi_u(ii),' ',mesh%psi_v(ii),' ',0.0d0 
-!     end do 
-!     write(11,'(A)') '    </DataArray>'
+    !psiuv 
+    write(11,'(A)') '    <DataArray type="Float64" Name="psi_uv" format="ascii" NumberOfComponents="3">'
+    do ii=1,mesh%ncell
+        write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%psi_u(ii),' ',mesh%psi_v(ii),' ',0.0d0 
+    end do 
+    write(11,'(A)') '    </DataArray>'
 
-!     !psie 
-!     write(11,'(A)') '    <DataArray type="Float64" Name="psi_e" format="ascii" NumberOfComponents="1">'
-!     do ii=1,mesh%ncell
-!         write(11,'(A,E23.16)')'     ',mesh%psi_e(ii)
-!     end do 
-!     write(11,'(A)') '    </DataArray>'
+    !psie 
+    write(11,'(A)') '    <DataArray type="Float64" Name="psi_e" format="ascii" NumberOfComponents="1">'
+    do ii=1,mesh%ncell
+        write(11,'(A,E23.16)')'     ',mesh%psi_e(ii)
+    end do 
+    write(11,'(A)') '    </DataArray>'
 end if 
 
 !write cell data footer

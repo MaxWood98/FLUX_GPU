@@ -97,6 +97,82 @@ type(mesh_type) :: mesh
 
 end subroutine allocate_mesh_gpu
 
+!allocate mesh gpu (complex) ===============
+subroutine allocate_mesh_gpu_cpx(mesh)
+implicit none 
+
+!variables - inout 
+type(mesh_type_cpx) :: mesh
+
+!copy the mesh object
+!$acc enter data copyin(mesh)
+
+!copy the allocated arrays
+!$acc enter data copyin( &
+!$acc& mesh%rho, &
+!$acc& mesh%u, &
+!$acc& mesh%v, &
+!$acc& mesh%p, &
+!$acc& mesh%e, &
+!$acc& mesh%cp, &
+!$acc& mesh%mach, &
+!$acc& mesh%edges_length, &
+!$acc& mesh%edges_nx, &
+!$acc& mesh%edges_ny, &
+!$acc& mesh%edges_dx, &
+!$acc& mesh%edges_dy, &
+!$acc& mesh%edges_c1, &
+!$acc& mesh%edges_c2, &
+!$acc& mesh%cells_edges_start, &
+!$acc& mesh%cells_edges, &
+!$acc& mesh%cells_edges_sign, &
+!$acc& mesh%cells_volume)
+
+!allocate the temporary solution arrays on the gpu 
+!$acc enter data create(mesh%w10)
+!$acc enter data create(mesh%w20)
+!$acc enter data create(mesh%w30)
+!$acc enter data create(mesh%w40)
+!$acc enter data create(mesh%w1)
+!$acc enter data create(mesh%w2)
+!$acc enter data create(mesh%w3)
+!$acc enter data create(mesh%w4)
+
+!$acc enter data create(mesh%l1)
+!$acc enter data create(mesh%l2)
+!$acc enter data create(mesh%l3)
+!$acc enter data create(mesh%l4)
+
+!$acc enter data create(mesh%cells_specrad)
+!$acc enter data create(mesh%cells_dt)
+!$acc enter data create(mesh%residual)
+!$acc enter data create(mesh%cells_psensor)
+
+
+
+!$acc enter data create(mesh%edges_r1)
+!$acc enter data create(mesh%edges_r2)
+!$acc enter data create(mesh%edges_r3)
+!$acc enter data create(mesh%edges_r4)
+
+!$acc enter data create(mesh%edges_l1)
+!$acc enter data create(mesh%edges_l2)
+!$acc enter data create(mesh%edges_l3)
+!$acc enter data create(mesh%edges_l4)
+
+!$acc enter data create(mesh%edges_d1)
+!$acc enter data create(mesh%edges_d2)
+!$acc enter data create(mesh%edges_d3)
+!$acc enter data create(mesh%edges_d4)
+!$acc enter data create(mesh%edges_specrad)
+
+!$acc enter data create(mesh%edges_pn)
+!$acc enter data create(mesh%edges_pd)
+
+
+
+end subroutine allocate_mesh_gpu_cpx
+
 !allocate mesh flowvars ===============
 subroutine allocate_mesh_flowvars(mesh)
 implicit none 
