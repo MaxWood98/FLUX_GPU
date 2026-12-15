@@ -113,15 +113,10 @@ allocate(mesh%e(mesh%ncell))
 allocate(mesh%cp(mesh%ncell))
 allocate(mesh%mach(mesh%ncell))
 
-
-
 allocate(mesh%cells_specrad(mesh%ncell))
 allocate(mesh%cells_dt(mesh%ncell))
 allocate(mesh%residual(mesh%ncell))
 allocate(mesh%cells_psensor(mesh%ncell))
-
-
-
 
 allocate(mesh%w10(mesh%ncell))
 allocate(mesh%w20(mesh%ncell))
@@ -136,19 +131,14 @@ allocate(mesh%l2(mesh%ncell))
 allocate(mesh%l3(mesh%ncell))
 allocate(mesh%l4(mesh%ncell))
 
-
-
 allocate(mesh%edges_r1(mesh%nedge))
 allocate(mesh%edges_r2(mesh%nedge))
 allocate(mesh%edges_r3(mesh%nedge))
 allocate(mesh%edges_r4(mesh%nedge))
-
 allocate(mesh%edges_l1(mesh%nedge))
 allocate(mesh%edges_l2(mesh%nedge))
 allocate(mesh%edges_l3(mesh%nedge))
 allocate(mesh%edges_l4(mesh%nedge))
-
-
 
 allocate(mesh%edges_d1(mesh%nedge))
 allocate(mesh%edges_d2(mesh%nedge))
@@ -157,7 +147,6 @@ allocate(mesh%edges_d4(mesh%nedge))
 allocate(mesh%edges_specrad(mesh%nedge))
 allocate(mesh%edges_pn(mesh%nedge))
 allocate(mesh%edges_pd(mesh%nedge))
-
 end subroutine allocate_mesh_flowvars
 
 !initialise mesh ===============
@@ -268,6 +257,51 @@ do ii=2,cnvtx
 end do 
 end function get_cell_vertices
 
+!build vertex-cell csr ===============
+subroutine link_vertices2cells(mesh)
+implicit none 
+
+!variables - inout
+type(mesh_type) :: mesh
+
+!variables - local
+integer(in32) :: ii,jj 
+integer(in32) :: vidx,vcidx,nvertexcells
+integer(in32) :: vertex_ncell(mesh%nvertex)
+integer(in32), dimension(:), allocatable :: cell_vertices
+
+!count cells on each vertex
+vertex_ncell(:) = 0
+do ii=1,mesh%ncell
+    cell_vertices = get_cell_vertices(mesh,ii)
+    do jj=1,size(cell_vertices)
+        vertex_ncell(cell_vertices(jj)) = vertex_ncell(cell_vertices(jj)) + 1
+    end do 
+end do 
+
+!get vertex start indices 
+allocate(mesh%vertex_cells_start(mesh%nvertex+1))
+mesh%vertex_cells_start(:) = 0 
+mesh%vertex_cells_start(1) = 1
+do ii=2,mesh%nvertex+1 
+    mesh%vertex_cells_start(ii) = mesh%vertex_cells_start(ii-1) + vertex_ncell(ii-1)
+end do 
+
+!accumulate cells to vertices
+nvertexcells = mesh%vertex_cells_start(mesh%nvertex+1) - 1
+allocate(mesh%vertex_cells(nvertexcells))
+vertex_ncell(:) = 0
+do ii=1,mesh%ncell
+    cell_vertices = get_cell_vertices(mesh,ii)
+    do jj=1,size(cell_vertices)
+        vidx = cell_vertices(jj)
+        vcidx = mesh%vertex_cells_start(vidx) + vertex_ncell(vidx)
+        mesh%vertex_cells(vcidx) = ii
+        vertex_ncell(cell_vertices(jj)) = vertex_ncell(cell_vertices(jj)) + 1
+    end do 
+end do 
+end subroutine link_vertices2cells
+
 !build cell-edge csr ===============
 subroutine link_cells2edges(mesh)
 implicit none 
@@ -320,6 +354,29 @@ do ii=1,mesh%nedge
 end do 
 end subroutine link_cells2edges
 
+!get number of cells adjacent to each cell ===============
+subroutine get_cells_ncadj(mesh)
+implicit none 
+
+!variables - inout
+type(mesh_type) :: mesh
+
+!variables - local
+integer(in64) :: ii
+
+!evaluate 
+allocate(mesh%cells_ncadj(mesh%ncell))
+mesh%cells_ncadj(:) = 0
+do ii=1,mesh%nedge
+    if ((mesh%edges_c1(ii) .GT. 0) .AND. (mesh%edges_c2(ii) .GT. 0)) then 
+        mesh%cells_ncadj(mesh%edges_c1(ii)) = mesh%cells_ncadj(mesh%edges_c1(ii)) + 1
+        mesh%cells_ncadj(mesh%edges_c2(ii)) = mesh%cells_ncadj(mesh%edges_c2(ii)) + 1
+    end if 
+end do 
+return 
+end subroutine get_cells_ncadj
+
+
 !get edge geometries ===============
 subroutine get_edge_geometries(mesh)
 implicit none
@@ -347,6 +404,34 @@ do ii=1,mesh%nedge
 end do 
 end subroutine get_edge_geometries
 
+!get edge geometries (complex) ===============
+subroutine get_edge_geometries_cpx(mesh)
+implicit none
+
+!variables - inout
+type(mesh_type_cpx) :: mesh
+
+!variables - local
+integer(in32) :: ii
+
+!allocate
+allocate(mesh%edges_length(mesh%nedge))
+allocate(mesh%edges_nx(mesh%nedge))
+allocate(mesh%edges_ny(mesh%nedge))
+allocate(mesh%edges_dx(mesh%nedge))
+allocate(mesh%edges_dy(mesh%nedge))
+
+!evaluate 
+do ii=1,mesh%nedge
+    mesh%edges_dx(ii) = mesh%vertices(mesh%edges_v2(ii),1) - mesh%vertices(mesh%edges_v1(ii),1)
+    mesh%edges_dy(ii) = mesh%vertices(mesh%edges_v2(ii),2) - mesh%vertices(mesh%edges_v1(ii),2)
+    mesh%edges_length(ii) = sqrt(mesh%edges_dx(ii)**2 + mesh%edges_dy(ii)**2)
+    mesh%edges_nx(ii) = mesh%edges_dy(ii)/mesh%edges_length(ii)
+    mesh%edges_ny(ii) = -mesh%edges_dx(ii)/mesh%edges_length(ii)
+end do 
+end subroutine get_edge_geometries_cpx
+
+
 !get cell volumes ===============
 subroutine get_cell_volumes(mesh)
 implicit none
@@ -369,6 +454,29 @@ do ii = 1,mesh%nedge
     end if
 end do
 end subroutine get_cell_volumes
+
+!get cell volumes (complex) ===============
+subroutine get_cell_volumes_cpx(mesh)
+implicit none
+
+!variables - inout
+type(mesh_type_cpx) :: mesh
+
+!variables - local
+integer(in32) :: ii
+complex(dp) :: evolume
+
+!evaluate 
+allocate(mesh%cells_volume(mesh%ncell))
+mesh%cells_volume(:) = 0.0d0
+do ii = 1,mesh%nedge
+    evolume = edge_volume_cpx(mesh%vertices(mesh%edges_v1(ii),:),mesh%vertices(mesh%edges_v2(ii),:))
+    mesh%cells_volume(mesh%edges_c1(ii)) = mesh%cells_volume(mesh%edges_c1(ii)) + evolume
+    if (mesh%edges_c2(ii) > 0) then
+        mesh%cells_volume(mesh%edges_c2(ii)) = mesh%cells_volume(mesh%edges_c2(ii)) - evolume
+    end if
+end do
+end subroutine get_cell_volumes_cpx
 
 !sort cells ===============
 

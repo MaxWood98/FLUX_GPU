@@ -39,6 +39,7 @@ type mesh_type
     integer(in32), dimension(:), allocatable :: edge_order,cell_order
     integer(in32), dimension(:), allocatable :: edges_v1,edges_v2,edges_c1,edges_c2,edges_tag
     integer(in32), dimension(:), allocatable :: cells_edges_start,cells_edges,cells_colour,vertices_colour
+    integer(in32), dimension(:), allocatable :: vertex_cells_start,vertex_cells,cells_ncadj
     real(dp) :: cx,cy,cl,cd,rhores,psires
     real(dp), dimension(:), allocatable :: cells_edges_sign,cells_dt,residual,cells_psensor,cells_specrad
     real(dp), dimension(:), allocatable :: edges_length,edges_nx,edges_ny,edges_dx,edges_dy,cells_volume
@@ -58,7 +59,8 @@ type mesh_type_cpx
     integer(in32) :: cell_max_nedge,cell_min_nedge,ncell_edges
     integer(in32), dimension(:), allocatable :: edge_order,cell_order
     integer(in32), dimension(:), allocatable :: edges_v1,edges_v2,edges_c1,edges_c2,edges_tag
-    integer(in32), dimension(:), allocatable :: cells_edges_start,cells_edges
+    integer(in32), dimension(:), allocatable :: cells_edges_start,cells_edges,cells_colour,vertices_colour
+    integer(in32), dimension(:), allocatable :: vertex_cells_start,vertex_cells,cells_ncadj
     complex(dp) :: cx,cy,cl,cd,rhores,psires
     complex(dp), dimension(:), allocatable :: cells_edges_sign,cells_dt,residual,cells_psensor,cells_specrad
     complex(dp), dimension(:), allocatable :: edges_length,edges_nx,edges_ny,edges_dx,edges_dy,cells_volume

@@ -24,6 +24,7 @@ end function speed_of_sound
 !speed of sound (complex) ===============
 function speed_of_sound_cpx(p,rho,gamma) result(c)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: p,rho,gamma,c 
@@ -63,6 +64,7 @@ end function energy
 !energy (complex) ===============
 function energy_cpx(p,rho,vel,gamma) result(e)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: p,rho,vel,gamma,e 
@@ -127,6 +129,7 @@ end subroutine prim2con
 !primative to conservative variables (complex) ===============
 subroutine prim2con_cpx(rho,u,v,p,gamma,w1,w2,w3,w4)
 implicit none 
+!$acc routine seq
 
 !variables - inout
 complex(dp) :: rho,u,v,p,gamma,w1,w2,w3,w4
@@ -163,6 +166,7 @@ end subroutine con2prim
 !conservative to primative variables (complex) ===============
 subroutine con2prim_cpx(rho,u,v,p,e,gamma,w1,w2,w3,w4)
 implicit none 
+!$acc routine seq
 
 !variables - inout
 complex(dp) :: rho,u,v,p,e,gamma,w1,w2,w3,w4

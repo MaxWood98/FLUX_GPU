@@ -412,7 +412,131 @@ end do
 return 
 end subroutine get_edge_fluxes
 
+!get edge fluxes (complex) ===============
+subroutine get_edge_fluxes_cpx(mesh,options,dissipation)
+implicit none 
 
+!variables - inout
+logical :: dissipation
+type(mesh_type_cpx) :: mesh 
+type(options_type) :: options 
+
+!variables - local 
+integer(in64) :: ee,c1,c2
+complex(dp) :: velnorm,machnorm,gamma_cpx,R_cpx,machinf_cpx
+complex(dp) :: rho1,u1,v1,p1,e1,rho2,u2,v2,p2,e2,fx1,fx2,fx3,fx4
+
+!get complex values
+gamma_cpx = cmplx(options%gamma,0.0d0,dp)
+R_cpx = cmplx(options%R,0.0d0,dp)
+machinf_cpx = cmplx(options%machinf,0.0d0,dp)
+
+!evaluate each edge flux 
+!$acc parallel loop
+do ee=1,mesh%nedge
+    c1 = mesh%edges_c1(ee)
+    c2 = mesh%edges_c2(ee)
+    if (dissipation) then !dissipation components
+        ! call edge_pressure_sensor(mesh,ee) 
+        ! call edge_laplacian(mesh,ee)
+    end if 
+    if (c2 .GT. 0) then !internal cell
+
+        !extract properties
+        rho1 = mesh%rho(c1)
+        u1 = mesh%u(c1)
+        v1 = mesh%v(c1)
+        p1 = mesh%p(c1)
+        e1 = mesh%e(c1)
+        rho2 = mesh%rho(c2) 
+        u2 = mesh%u(c2)
+        v2 = mesh%v(c2)
+        p2 = mesh%p(c2)
+        e2 = mesh%e(c2)
+
+        !evaluate the flux
+        if (options%flux_method_idx == 0) then  !(options%flux_method == 'vanleer') then 
+            call vanleer_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma_cpx,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+        elseif (options%flux_method_idx == 1) then !(options%flux_method == 'ausm') then 
+            call ausm_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma_cpx,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+        elseif (options%flux_method_idx == 2) then !(options%flux_method == 'ausm+up') then 
+            call ausmpup_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma_cpx,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4,machinf_cpx,R_cpx)
+        elseif (options%flux_method_idx == 3) then !(options%flux_method == 'roe') then 
+            ! call roe_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma_cpx,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+        elseif (options%flux_method_idx == 4) then !(options%flux_method == 'jameson') then 
+            call jameson_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+        end if 
+    elseif (c2 == -1) then !wall   
+        rho1 = 0.0
+        u1 = 0.0
+        v1 = 0.0
+        p1 = mesh%p(c1)
+        e1 = 0.0
+        rho2 = 0.0
+        u2 = 0.0
+        v2 = 0.0
+        p2 = mesh%p(c1)
+        e2 = 0.0
+        call jameson_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+    elseif (c2 == -2) then !farfield
+        rho1 = mesh%rho(c1)
+        u1 = mesh%u(c1)
+        v1 = mesh%v(c1)
+        p1 = mesh%p(c1)
+        e1 = mesh%e(c1)
+        velnorm = mesh%u(c1)*mesh%edges_nx(ee) + mesh%v(c1)*mesh%edges_ny(ee)
+        machnorm = sqrt(velnorm**2)/speed_of_sound_cpx(mesh%p(c1),mesh%rho(c1),gamma_cpx)
+        if (real(machnorm,dp) .GE. 1.0) then !supersonic 
+            if (real(velnorm,dp) .LT. 0.0d0) then !inflow
+                call farfield_supersonic_bc_prescribed_cpx(rho2,u2,v2,p2,e2,mesh,c1,options,1_in64)
+            else !outflow
+                call farfield_supersonic_bc_prescribed_cpx(rho2,u2,v2,p2,e2,mesh,c1,options,-1_in64)
+            end if 
+        else !subsonic 
+            if (real(velnorm,dp) .LT. 0.0d0) then !inflow
+                call farfield_subsonic_bc_characteristic_cpx(rho2,u2,v2,p2,e2,mesh,c1,ee,options,1_in64)
+            else !outflow
+                call farfield_subsonic_bc_characteristic_cpx(rho2,u2,v2,p2,e2,mesh,c1,ee,options,-1_in64)
+            end if 
+        end if 
+        call jameson_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+    elseif (c2 == -3) then !stagnation inflow
+        rho1 = mesh%rho(c1)
+        u1 = mesh%u(c1)
+        v1 = mesh%v(c1)
+        p1 = mesh%p(c1)
+        e1 = mesh%e(c1)
+        call subsonic_stagnation_inflow_bc_cpx(rho2,u2,v2,p2,e2,mesh,c1,ee,options)
+        call jameson_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4) 
+    elseif (c2 == -4) then !pressure outflow 
+        rho1 = mesh%rho(c1)
+        u1 = mesh%u(c1)
+        v1 = mesh%v(c1)
+        p1 = mesh%p(c1)
+        e1 = mesh%e(c1)
+        velnorm = mesh%u(c1)*mesh%edges_nx(ee) + mesh%v(c1)*mesh%edges_ny(ee)
+        machnorm = sqrt(velnorm**2)/speed_of_sound_cpx(mesh%p(c1),mesh%rho(c1),gamma_cpx)
+        if (real(machnorm,dp) .GE. 1.0) then !supersonic 
+            call farfield_supersonic_bc_prescribed_cpx(rho2,u2,v2,p2,e2,mesh,c1,options,-1_in64)
+        else !subsonic 
+            call subsonic_pressure_outflow_bc_characteristic_cpx(rho2,u2,v2,p2,e2,mesh,c1,ee,options,cmplx(options%outflow_pratio,0.0d0,dp))
+        end if 
+        call jameson_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+    else 
+
+        !todo: add other boundary conditions here
+
+    end if 
+
+    !evaluate the residuals
+    mesh%edges_r1(ee) = fx1
+    mesh%edges_r2(ee) = fx2
+    mesh%edges_r3(ee) = fx3
+    mesh%edges_r4(ee) = fx4
+end do 
+
+return 
+end subroutine get_edge_fluxes_cpx
 
 
 

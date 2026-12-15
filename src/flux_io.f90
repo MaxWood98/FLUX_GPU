@@ -147,7 +147,6 @@ do while (iostatus == 0)
         allocate(mesh%edges_v2(mesh%nedge))
         allocate(mesh%edges_c1(mesh%nedge))
         allocate(mesh%edges_c2(mesh%nedge))
-        allocate(mesh%edges_tag(mesh%nedge))
         do ii=1,mesh%nedge
             read(11,*) mesh%edges_v1(ii),mesh%edges_v2(ii),mesh%edges_c1(ii),mesh%edges_c2(ii)
         end do 
@@ -299,7 +298,7 @@ end if
 !write adjoint variables
 if (options%mode == 'adjoint') then 
 
-    !colour 
+    !cell colour 
     write(11,'(A)') '    <DataArray type="Int32" Name="cell_colour" format="ascii" NumberOfComponents="1">'
     do ii=1,mesh%ncell
         write(11,'(A,I0)')'     ',mesh%cells_colour(ii)
@@ -334,22 +333,29 @@ write(11,'(A)') '   </CellData>'
 !write cell data  ====================
 
 !write point data  ====================
-! !write point data header
-! write(11,'(A)') '   <PointData>'
+!write point data header
+write(11,'(A)') '   <PointData>'
 
-! !write adjoint variables
-! if (options%mode == 'adjoint') then 
+!write adjoint variables
+if (options%mode == 'adjoint') then 
 
-!     !vertex derivative 
-!     write(11,'(A)') '    <DataArray type="Float64" Name="vertex_derivative" format="ascii" NumberOfComponents="3">'
-!     do ii=1,mesh%nvertex
-!         write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%vertex_derivative_x(ii),' ',mesh%vertex_derivative_y(ii),' ',0.0d0 
-!     end do 
-!     write(11,'(A)') '    </DataArray>'
-! end if 
+    !vertex colour 
+    write(11,'(A)') '    <DataArray type="Int32" Name="vertex_colour" format="ascii" NumberOfComponents="1">'
+    do ii=1,mesh%nvertex
+        write(11,'(A,I0)')'     ',mesh%vertices_colour(ii)
+    end do 
+    write(11,'(A)') '    </DataArray>'
 
-! !write point data footer
-! write(11,'(A)') '   </PointData>'
+    ! !vertex derivative 
+    ! write(11,'(A)') '    <DataArray type="Float64" Name="vertex_derivative" format="ascii" NumberOfComponents="3">'
+    ! do ii=1,mesh%nvertex
+    !     write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%vertex_derivative_x(ii),' ',mesh%vertex_derivative_y(ii),' ',0.0d0 
+    ! end do 
+    ! write(11,'(A)') '    </DataArray>'
+end if 
+
+!write point data footer
+write(11,'(A)') '   </PointData>'
 !write point data  ====================
 
 !write footers

@@ -23,6 +23,21 @@ aseg = 0.5d0*(v1(1)*v2(2) - v2(1)*v1(2))
 return 
 end function edge_volume
 
+!edge volume (complex) ===============
+function edge_volume_cpx(v1,v2) result(aseg) !+ve area for CCW oriented shapes
+implicit none 
+
+!variables - import
+complex(dp) :: v1(2),v2(2)
+
+!result
+complex(dp) :: aseg
+
+!segment area
+aseg = 0.5d0*(v1(1)*v2(2) - v2(1)*v1(2))
+return 
+end function edge_volume_cpx
+
 !change basis =========================
 function change_basis(Ma2b,va) result(vb)
 implicit none
@@ -41,6 +56,7 @@ end function change_basis
 !change basis (complex) =========================
 function change_basis_cpx(Ma2b,va) result(vb)
 implicit none
+!$acc routine seq
 
 !variables - inout
 complex(dp) :: va(2),vb(2)
@@ -82,6 +98,7 @@ end subroutine get_basis_change_2d
 !get change of basis matrices (complex) =========================
 subroutine get_basis_change_2d_cpx(Ma2b,Mb2a,bx,by)
 implicit none 
+!$acc routine seq
 
 !variables - inout
 complex(dp) :: bx(2),by(2)

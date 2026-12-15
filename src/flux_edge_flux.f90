@@ -83,6 +83,7 @@ end subroutine vanleer_flux
 !VanLeer flux (complex) ===============
 subroutine vanleer_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma,nx,ny,elen,fx1,fx2,fx3,fx4)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma,nx,ny,elen
@@ -215,6 +216,7 @@ end subroutine ausm_flux
 !AUSM flux (complex) ===============
 subroutine ausm_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma,nx,ny,elen,fx1,fx2,fx3,fx4)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma,nx,ny,elen
@@ -397,6 +399,7 @@ end function ausmpup_pressure_blend
 !AUSM+up flux (complex) ===============
 subroutine ausmpup_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma,nx,ny,elen,fx1,fx2,fx3,fx4,machinf,R)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma,nx,ny,elen,machinf,R
@@ -496,6 +499,7 @@ end subroutine ausmpup_flux_cpx
 !AUSM+up mach function (complex) ===============
 function ausmpup_mach_blend_cpx(m,pm) result(m4)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: m,pm,m4
@@ -520,6 +524,7 @@ end function ausmpup_mach_blend_cpx
 !AUSM+up pressure function (complex) ===============
 function ausmpup_pressure_blend_cpx(m,pm,fa) result(p5)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: m,pm,p5,fa
@@ -676,6 +681,7 @@ end subroutine jameson_flux
 !Jameson flux (complex) ===============
 subroutine jameson_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,nx,ny,elen,fx1,fx2,fx3,fx4)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 complex(dp) :: rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,nx,ny,elen
@@ -740,10 +746,11 @@ end subroutine farfield_supersonic_bc_prescribed
 !farfield prescribed boundary condition (supersonic) (complex) ===============
 subroutine farfield_supersonic_bc_prescribed_cpx(rhob,ub,vb,pb,eb,mesh,c,options,inflow_outflow)
 implicit none 
+!$acc routine seq
 
 !variables - inout 
 integer(in64) :: c,inflow_outflow
-type(mesh_type) :: mesh 
+type(mesh_type_cpx) :: mesh 
 type(options_type) :: options 
 
 !variables - local 
@@ -845,82 +852,83 @@ return
 end subroutine farfield_subsonic_bc_characteristic
 
 !farfield characteristic boundary condition (subsonic) (complex) ===============
-! subroutine farfield_subsonic_bc_characteristic_cpx(rhob,ub,vb,pb,eb,mesh,c,e,options,inflow_outflow)
-! implicit none 
+subroutine farfield_subsonic_bc_characteristic_cpx(rhob,ub,vb,pb,eb,mesh,c,e,options,inflow_outflow)
+implicit none 
+!$acc routine seq
 
-! !variables - inout 
-! integer(in64) :: e,c,inflow_outflow
-! complex(dp) :: rhob,ub,vb,pb,eb
-! type(flux_mesh_cpx) :: mesh 
-! type(flux_options) :: options 
+!variables - inout 
+integer(in64) :: e,c,inflow_outflow
+complex(dp) :: rhob,ub,vb,pb,eb
+type(mesh_type_cpx) :: mesh 
+type(options_type) :: options 
 
-! !variables - local 
-! complex(dp) :: a,du,dv,drho,dpr,c1,c2,c3,c4
-! complex(dp) :: vel_in(2),vel_inf(2),vel_in_n(2),vel_inf_n(2),vel_b(2),vel_b_n(2)
-! complex(dp) :: basis_bx(2),basis_by(2)
-! complex(dp) :: Mb2a(2,2),Ma2b(2,2) 
+!variables - local 
+complex(dp) :: a,du,dv,drho,dpr,c1,c2,c3,c4
+complex(dp) :: vel_in(2),vel_inf(2),vel_in_n(2),vel_inf_n(2),vel_b(2),vel_b_n(2)
+complex(dp) :: basis_bx(2),basis_by(2)
+complex(dp) :: Mb2a(2,2),Ma2b(2,2) 
 
-! !get the local speed of sound 
-! a = speed_of_sound_cpx(mesh%p(c),mesh%rho(c),cmplx(options%gamma,0.0d0,dp))
+!get the local speed of sound 
+a = speed_of_sound_cpx(mesh%p(c),mesh%rho(c),cmplx(options%gamma,0.0d0,dp))
 
-! !get the local basis coordinate system wrt to the edge normal 
-! if (inflow_outflow == 1) then !inflow
-!     basis_bx(1) = -mesh%edges(e)%nx !nx
-!     basis_bx(2) = -mesh%edges(e)%ny !ny
-! elseif (inflow_outflow == -1) then !outflow
-!     basis_bx(1) = mesh%edges(e)%nx !nx
-!     basis_bx(2) = mesh%edges(e)%ny !ny
-! end if 
-! basis_by(1) = mesh%edges(e)%dx/mesh%edges(e)%length
-! basis_by(2) = mesh%edges(e)%dy/mesh%edges(e)%length
-! call get_basis_change_2d_cpx(Ma2b,Mb2a,basis_bx,basis_by)
+!get the local basis coordinate system wrt to the edge normal 
+if (inflow_outflow == 1) then !inflow
+    basis_bx(1) = -mesh%edges_nx(e) !nx
+    basis_bx(2) = -mesh%edges_ny(e) !ny
+elseif (inflow_outflow == -1) then !outflow
+    basis_bx(1) = mesh%edges_nx(e) !nx
+    basis_bx(2) = mesh%edges_ny(e) !ny
+end if 
+basis_by(1) = mesh%edges_dx(e)/mesh%edges_length(e)
+basis_by(2) = mesh%edges_dy(e)/mesh%edges_length(e)
+call get_basis_change_2d_cpx(Ma2b,Mb2a,basis_bx,basis_by)
 
-! !translate the velocity to this basis 
-! vel_in(1) = mesh%u(c)
-! vel_in(2) = mesh%v(c)
-! vel_inf(1) = options%uinf
-! vel_inf(2) = options%vinf 
-! vel_in_n = change_basis_cpx(Ma2b,vel_in)
-! vel_inf_n = change_basis_cpx(Ma2b,vel_inf)
+!translate the velocity to this basis 
+vel_in(1) = mesh%u(c)
+vel_in(2) = mesh%v(c)
+vel_inf(1) = options%uinf
+vel_inf(2) = options%vinf 
+vel_in_n = change_basis_cpx(Ma2b,vel_in)
+vel_inf_n = change_basis_cpx(Ma2b,vel_inf)
 
-! !get the characteristic delta variables 
-! du = vel_in_n(1) - vel_inf_n(1)
-! dv = vel_in_n(2) - vel_inf_n(2)
-! drho = mesh%rho(c) - options%rhoinf 
-! dpr = mesh%p(c) - options%pinf 
-! c1 = -a*a*drho + dpr 
-! c2 = mesh%rho(c)*a*dv 
-! c3 = mesh%rho(c)*a*du + dpr 
-! c4 = -mesh%rho(c)*a*du + dpr  
+!get the characteristic delta variables 
+du = vel_in_n(1) - vel_inf_n(1)
+dv = vel_in_n(2) - vel_inf_n(2)
+drho = mesh%rho(c) - options%rhoinf 
+dpr = mesh%p(c) - options%pinf 
+c1 = -a*a*drho + dpr 
+c2 = mesh%rho(c)*a*dv 
+c3 = mesh%rho(c)*a*du + dpr 
+c4 = -mesh%rho(c)*a*du + dpr  
 
-! !apply the boundary condition 
-! if (inflow_outflow == 1) then !inflow 
-!     c1 = 0.0d0 
-!     c2 = 0.0d0 
-!     c3 = 0.0d0 
-! elseif (inflow_outflow == -1) then !outflow 
-!     c4 = 0.0d0 
-! end if 
+!apply the boundary condition 
+if (inflow_outflow == 1) then !inflow 
+    c1 = 0.0d0 
+    c2 = 0.0d0 
+    c3 = 0.0d0 
+elseif (inflow_outflow == -1) then !outflow 
+    c4 = 0.0d0 
+end if 
 
-! !get the boundary deltas 
-! drho = (-1.0d0/(a*a))*c1 + (1.0d0/(2.0d0*a*a))*c3 + (1.0d0/(2.0d0*a*a))*c4 
-! du = (1.0d0/(2.0d0*mesh%rho(c)*a))*(c3 - c4)
-! dv = (1.0d0/(mesh%rho(c)*a))*c2 
-! dpr = 0.5d0*(c3 + c4)
+!get the boundary deltas 
+drho = (-1.0d0/(a*a))*c1 + (1.0d0/(2.0d0*a*a))*c3 + (1.0d0/(2.0d0*a*a))*c4 
+du = (1.0d0/(2.0d0*mesh%rho(c)*a))*(c3 - c4)
+dv = (1.0d0/(mesh%rho(c)*a))*c2 
+dpr = 0.5d0*(c3 + c4)
 
-! !evaluate the boundary velocity in the base coordinate system 
-! vel_b_n(1) = vel_inf_n(1) + du 
-! vel_b_n(2) = vel_inf_n(2) + dv
-! vel_b = change_basis_cpx(Mb2a,vel_b_n)
+!evaluate the boundary velocity in the base coordinate system 
+vel_b_n(1) = vel_inf_n(1) + du 
+vel_b_n(2) = vel_inf_n(2) + dv
+vel_b = change_basis_cpx(Mb2a,vel_b_n)
 
-! !evaluate the boundary state
-! ub = vel_b(1)
-! vb = vel_b(2)
-! rhob = drho + options%rhoinf
-! pb = dpr + options%pinf
-! eb = energy_cpx(pb,rhob,sqrt(ub*ub + vb*vb),cmplx(options%gamma,0.0d0,dp))
-! return 
-! end subroutine farfield_subsonic_bc_characteristic_cpx
+!evaluate the boundary state
+ub = vel_b(1)
+vb = vel_b(2)
+rhob = drho + options%rhoinf
+pb = dpr + options%pinf
+eb = energy_cpx(pb,rhob,sqrt(ub*ub + vb*vb),cmplx(options%gamma,0.0d0,dp))
+return 
+end subroutine farfield_subsonic_bc_characteristic_cpx
 
 !stagnation inflow ===============
 subroutine subsonic_stagnation_inflow_bc(rhob,ub,vb,pb,eb,mesh,c,e,options)
@@ -985,65 +993,66 @@ return
 end subroutine subsonic_stagnation_inflow_bc
 
 !stagnation inflow (complex) ===============
-! subroutine subsonic_stagnation_inflow_bc_cpx(rhob,ub,vb,pb,eb,mesh,c,e,options)
-! implicit none 
+subroutine subsonic_stagnation_inflow_bc_cpx(rhob,ub,vb,pb,eb,mesh,c,e,options)
+implicit none 
+!$acc routine seq
 
-! !variables - inout 
-! integer(in64) :: e,c
-! complex(dp) :: rhob,ub,vb,pb,eb
-! type(flux_mesh_cpx) :: mesh 
-! type(flux_options) :: options 
+!variables - inout 
+integer(in64) :: e,c
+complex(dp) :: rhob,ub,vb,pb,eb
+type(mesh_type_cpx) :: mesh 
+type(options_type) :: options 
 
-! !variables - local 
-! complex(dp) :: sosi,veli2,Hi,jm,alpha,aq,bq,cq
-! complex(dp) :: sosb,sosb1,sosb2,velb,machb,tb
+!variables - local 
+complex(dp) :: sosi,veli2,Hi,jm,alpha,aq,bq,cq
+complex(dp) :: sosb,sosb1,sosb2,velb,machb,tb
 
-! !get the internal enthalpy upstream running riemann invarient 
-! sosi = speed_of_sound_cpx(mesh%p(c),mesh%rho(c),cmplx(options%gamma,0.0d0,dp))
-! veli2 = mesh%u(c)**2 + mesh%v(c)**2
-! Hi = ((sosi*sosi)/(options%gamma - 1.0)) + 0.5d0*veli2 
-! jm = -sqrt(veli2) + ((2.0d0*sosi)/(options%gamma - 1.0))
+!get the internal enthalpy upstream running riemann invarient 
+sosi = speed_of_sound_cpx(mesh%p(c),mesh%rho(c),cmplx(options%gamma,0.0d0,dp))
+veli2 = mesh%u(c)**2 + mesh%v(c)**2
+Hi = ((sosi*sosi)/(options%gamma - 1.0)) + 0.5d0*veli2 
+jm = -sqrt(veli2) + ((2.0d0*sosi)/(options%gamma - 1.0))
 
-! !solve for the boundary speed of sound 
-! alpha = options%gamma - 1.0d0 
-! aq = (1.0d0/alpha) + (2.0d0/(alpha*alpha))
-! bq = -2.0d0*jm/alpha
-! cq = 0.5d0*jm*jm - Hi 
-! sosb1 = (-bq + sqrt(bq*bq - 4.0*aq*cq))/(2.0d0*aq)
-! sosb2 = (-bq - sqrt(bq*bq - 4.0*aq*cq))/(2.0d0*aq)
-! if (real(sosb1,dp) .GE. real(sosb2,dp)) then 
-!     sosb = sosb1
-! else
-!     sosb = sosb2
-! end if 
+!solve for the boundary speed of sound 
+alpha = options%gamma - 1.0d0 
+aq = (1.0d0/alpha) + (2.0d0/(alpha*alpha))
+bq = -2.0d0*jm/alpha
+cq = 0.5d0*jm*jm - Hi 
+sosb1 = (-bq + sqrt(bq*bq - 4.0*aq*cq))/(2.0d0*aq)
+sosb2 = (-bq - sqrt(bq*bq - 4.0*aq*cq))/(2.0d0*aq)
+if (real(sosb1,dp) .GE. real(sosb2,dp)) then 
+    sosb = sosb1
+else
+    sosb = sosb2
+end if 
 
-! !get the boundary flow state
-! velb = ((2.0d0*sosb)/(options%gamma - 1.0)) - jm 
-! machb = velb/sosb
-! pb = options%p0inf/((1.0d0 + 0.5d0*(options%gamma - 1.0d0)*machb*machb)**(options%gamma/(options%gamma - 1.0d0)))
-! tb = options%t0inf/(1.0d0 + 0.5d0*(options%gamma - 1.0d0)*machb*machb)
-! rhob = pb/(options%R*tb)
-! ub = -mesh%edges(e)%nx*velb
-! vb = -mesh%edges(e)%ny*velb
-! eb = energy_cpx(pb,rhob,sqrt(ub*ub + vb*vb),cmplx(options%gamma,0.0d0,dp))
+!get the boundary flow state
+velb = ((2.0d0*sosb)/(options%gamma - 1.0)) - jm 
+machb = velb/sosb
+pb = options%p0inf/((1.0d0 + 0.5d0*(options%gamma - 1.0d0)*machb*machb)**(options%gamma/(options%gamma - 1.0d0)))
+tb = options%t0inf/(1.0d0 + 0.5d0*(options%gamma - 1.0d0)*machb*machb)
+rhob = pb/(options%R*tb)
+ub = -mesh%edges_nx(e)*velb
+vb = -mesh%edges_ny(e)*velb
+eb = energy_cpx(pb,rhob,sqrt(ub*ub + vb*vb),cmplx(options%gamma,0.0d0,dp))
 
-! !evaluate boundary flux
-! if (real(velb,dp) .GE. 0.0d0) then 
-!     if (real(machb,dp) .GE. 1.0) then 
+!evaluate boundary flux
+if (real(velb,dp) .GE. 0.0d0) then 
+    if (real(machb,dp) .GE. 1.0) then 
 
-!         print *, 'cpx supersonic stagnation inflow needs implementing '
+        print *, 'cpx supersonic stagnation inflow needs implementing '
 
-!         stop 
-!     end if 
-! else !revert to wall 
-!     rhob = 0.0
-!     ub = 0.0
-!     vb = 0.0
-!     pb = mesh%p(c)
-!     eb = 0.0
-! end if 
-! return 
-! end subroutine subsonic_stagnation_inflow_bc_cpx
+        stop 
+    end if 
+else !revert to wall 
+    rhob = 0.0
+    ub = 0.0
+    vb = 0.0
+    pb = mesh%p(c)
+    eb = 0.0
+end if 
+return 
+end subroutine subsonic_stagnation_inflow_bc_cpx
 
 !pressure outflow boundary condition (subsonic) ===============
 subroutine subsonic_pressure_outflow_bc_characteristic(rhob,ub,vb,pb,eb,mesh,c,e,options,pratio)
@@ -1124,80 +1133,81 @@ return
 end subroutine subsonic_pressure_outflow_bc_characteristic
 
 !pressure outflow boundary condition (subsonic) (complex) ===============
-! subroutine subsonic_pressure_outflow_bc_characteristic_cpx(rhob,ub,vb,pb,eb,mesh,c,e,options,pratio)
-! implicit none 
+subroutine subsonic_pressure_outflow_bc_characteristic_cpx(rhob,ub,vb,pb,eb,mesh,c,e,options,pratio)
+implicit none 
+!$acc routine seq
 
-! !variables - inout 
-! integer(in64) :: e,c
-! complex(dp) :: rhob,ub,vb,pb,eb
-! complex(dp) :: pratio
-! type(flux_mesh_cpx) :: mesh 
-! type(flux_options) :: options 
+!variables - inout 
+integer(in64) :: e,c
+complex(dp) :: rhob,ub,vb,pb,eb
+complex(dp) :: pratio
+type(mesh_type_cpx) :: mesh 
+type(options_type) :: options 
 
-! !variables - local 
-! complex(dp) :: a,du,dv,drho,dpr,c1,c2,c3,c4
-! complex(dp) :: vel_in(2),vel_in_n(2),vel_b(2),vel_b_n(2)
-! complex(dp) :: basis_bx(2),basis_by(2)
-! complex(dp) :: Mb2a(2,2),Ma2b(2,2) 
+!variables - local 
+complex(dp) :: a,du,dv,drho,dpr,c1,c2,c3,c4
+complex(dp) :: vel_in(2),vel_in_n(2),vel_b(2),vel_b_n(2)
+complex(dp) :: basis_bx(2),basis_by(2)
+complex(dp) :: Mb2a(2,2),Ma2b(2,2) 
 
-! !get the local speed of sound 
-! a = speed_of_sound_cpx(mesh%p(c),mesh%rho(c),cmplx(options%gamma,0.0d0,dp))
+!get the local speed of sound 
+a = speed_of_sound_cpx(mesh%p(c),mesh%rho(c),cmplx(options%gamma,0.0d0,dp))
 
-! !get the local basis coordinate system wrt to the edge normal 
-! basis_bx(1) = mesh%edges(e)%nx !nx
-! basis_bx(2) = mesh%edges(e)%ny !ny
-! basis_by(1) = mesh%edges(e)%dx/mesh%edges(e)%length
-! basis_by(2) = mesh%edges(e)%dy/mesh%edges(e)%length
-! call get_basis_change_2d_cpx(Ma2b,Mb2a,basis_bx,basis_by)
+!get the local basis coordinate system wrt to the edge normal 
+basis_bx(1) = mesh%edges_nx(e) !nx
+basis_bx(2) = mesh%edges_ny(e) !ny
+basis_by(1) = mesh%edges_dx(e)/mesh%edges_length(e)
+basis_by(2) = mesh%edges_dy(e)/mesh%edges_length(e)
+call get_basis_change_2d_cpx(Ma2b,Mb2a,basis_bx,basis_by)
 
-! !translate the velocity to this basis 
-! vel_in(1) = mesh%u(c)
-! vel_in(2) = mesh%v(c)
-! vel_in_n = change_basis_cpx(Ma2b,vel_in)
+!translate the velocity to this basis 
+vel_in(1) = mesh%u(c)
+vel_in(2) = mesh%v(c)
+vel_in_n = change_basis_cpx(Ma2b,vel_in)
 
-! !get the characteristic delta variables 
-! du = 0.0d0 
-! dv = 0.0d0 
-! drho = 0.0d0 
-! dpr = mesh%p(c) - options%pinf*pratio
-! c1 = -a*a*drho + dpr 
-! c2 = mesh%rho(c)*a*dv 
-! c3 = mesh%rho(c)*a*du + dpr 
-! c4 = -mesh%rho(c)*a*du + dpr  
+!get the characteristic delta variables 
+du = 0.0d0 
+dv = 0.0d0 
+drho = 0.0d0 
+dpr = mesh%p(c) - options%pinf*pratio
+c1 = -a*a*drho + dpr 
+c2 = mesh%rho(c)*a*dv 
+c3 = mesh%rho(c)*a*du + dpr 
+c4 = -mesh%rho(c)*a*du + dpr  
 
-! !apply the boundary condition 
-! c4 = 0.0d0 
+!apply the boundary condition 
+c4 = 0.0d0 
 
-! !get the boundary deltas 
-! drho = (-1.0d0/(a*a))*c1 + (1.0d0/(2.0d0*a*a))*c3 + (1.0d0/(2.0d0*a*a))*c4 
-! du = (1.0d0/(2.0d0*mesh%rho(c)*a))*(c3 - c4)
-! dv = (1.0d0/(mesh%rho(c)*a))*c2 
-! dpr = 0.5d0*(c3 + c4)
+!get the boundary deltas 
+drho = (-1.0d0/(a*a))*c1 + (1.0d0/(2.0d0*a*a))*c3 + (1.0d0/(2.0d0*a*a))*c4 
+du = (1.0d0/(2.0d0*mesh%rho(c)*a))*(c3 - c4)
+dv = (1.0d0/(mesh%rho(c)*a))*c2 
+dpr = 0.5d0*(c3 + c4)
 
-! !evaluate the boundary velocity in the local coordinate system 
-! vel_b_n(1) = vel_in_n(1) + du 
-! vel_b_n(2) = vel_in_n(2) + dv
+!evaluate the boundary velocity in the local coordinate system 
+vel_b_n(1) = vel_in_n(1) + du 
+vel_b_n(2) = vel_in_n(2) + dv
 
-! !evaluate boundary flux 
-! if (real(vel_b_n(1),dp) .LT. 0.0d0) then !if inflow then revert to a wall condition
-!     rhob = 0.0
-!     ub = 0.0
-!     vb = 0.0
-!     pb = mesh%p(c)
-!     eb = 0.0
-! else !normal
+!evaluate boundary flux 
+if (real(vel_b_n(1),dp) .LT. 0.0d0) then !if inflow then revert to a wall condition
+    rhob = 0.0
+    ub = 0.0
+    vb = 0.0
+    pb = mesh%p(c)
+    eb = 0.0
+else !normal
 
-!     !evaluate the boundary velocity in the base coordinate system 
-!     vel_b = change_basis_cpx(Mb2a,vel_b_n)
+    !evaluate the boundary velocity in the base coordinate system 
+    vel_b = change_basis_cpx(Mb2a,vel_b_n)
 
-!     !evaluate the boundary state
-!     ub = vel_b(1)
-!     vb = vel_b(2)
-!     rhob = drho + mesh%rho(c) 
-!     pb = dpr + options%pinf*pratio
-!     eb = energy_cpx(pb,rhob,sqrt(ub*ub + vb*vb),cmplx(options%gamma,0.0d0,dp))
-! end if 
-! return 
-! end subroutine subsonic_pressure_outflow_bc_characteristic_cpx
+    !evaluate the boundary state
+    ub = vel_b(1)
+    vb = vel_b(2)
+    rhob = drho + mesh%rho(c) 
+    pb = dpr + options%pinf*pratio
+    eb = energy_cpx(pb,rhob,sqrt(ub*ub + vb*vb),cmplx(options%gamma,0.0d0,dp))
+end if 
+return 
+end subroutine subsonic_pressure_outflow_bc_characteristic_cpx
 
 end module edge_flux
