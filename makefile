@@ -1,8 +1,10 @@
 #build arguments
 # buildargs = -O0 -Wall -Mbounds -Mbackslash -acc -Minfo=accel -gpu=cc89
-# buildargs = -O0 -Wall -Mbounds -Mbackslash -acc -gpu=cc89
-# buildargs = -O0 -Wall -Mbackslash
-buildargs = -O3 -Mbackslash -acc -Minfo=accel -gpu=cc89
+# buildargs = -O0 -Wall -Mbounds -Mbackslash -gpu=cc89
+
+# buildargs = -O0 -Wall -Mbackslash -Mbounds -g -traceback
+buildargs = -O0 -Wall -Mbackslash -acc -Minfo=accel -gpu=cc89
+# buildargs = -O3 -Mbackslash -acc -Minfo=accel -gpu=cc89
 
 
 #build settings
@@ -21,6 +23,7 @@ OBJS = $(addprefix $(OBJDIR), \
 		flux_edge_flux.o\
 		flux_io.o\
 		flux_solve.o\
+		flux_adjoint.o\
 		)
 
 #object patturn rules -> for every file in "dir"/*.f90, make the file *.o in $(OBJDIR) from it

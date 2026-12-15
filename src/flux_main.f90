@@ -9,6 +9,7 @@ use flux_io
 use flux_data
 use flux_mesh
 use flux_solve
+use flux_adjoint
 implicit none 
 
 !variables
@@ -84,6 +85,18 @@ if (options%mode == 'solve') then !primal solve
     call write_flow_field('flowfield',mesh)
     call write_forces('forces',mesh)
 elseif (options%mode == 'adjoint') then !adjoint solve
+
+    !import solution
+    call read_flow_field('flowfield',mesh)
+
+    !adjoint solve 
+    call flux_adjoint_solve(mesh,options)
+
+    !post-process 
+    ! call write_vtk(mesh,options,'flow.vtk')
+    call write_vtu(mesh,options,'flow.vtu')
+    ! call write_gradient('gradient',mesh)
+    ! call write_forces('forces',mesh)
 
 end if 
 if (options%cdisplay) then

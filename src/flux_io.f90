@@ -7,6 +7,7 @@
 module flux_io
 use flux_data
 use flux_flow
+use flux_mesh 
 contains 
 
 !read command arguments subroutine ===============
@@ -83,11 +84,6 @@ elseif (options%flux_method == 'jameson') then
     options%flux_method_idx = 4
 end if 
 call set_str_opt(options%adjoint_objective,fh,'adjoint_objective')
-itemtemp = -1 
-call set_int_opt(itemtemp,fh,'num_threads')
-if (itemtemp .GE. 0) then 
-    options%num_threads = int(itemtemp,in64)
-end if 
 call set_real_opt(options%residual_convtol,fh,'residual_convtol')
 call set_int_opt_arr1(dissflags,fh,'RKstagediss_eval')
 if (allocated(dissflags)) then 
@@ -151,6 +147,7 @@ do while (iostatus == 0)
         allocate(mesh%edges_v2(mesh%nedge))
         allocate(mesh%edges_c1(mesh%nedge))
         allocate(mesh%edges_c2(mesh%nedge))
+        allocate(mesh%edges_tag(mesh%nedge))
         do ii=1,mesh%nedge
             read(11,*) mesh%edges_v1(ii),mesh%edges_v2(ii),mesh%edges_c1(ii),mesh%edges_c2(ii)
         end do 
@@ -177,14 +174,6 @@ end do
 close(11)
 end subroutine read_mesh
 
-
-
-
-
-
-
-
-
 !write vtu ===============
 subroutine write_vtu(mesh,options,filename)
 implicit none 
@@ -195,7 +184,8 @@ type(mesh_type) :: mesh
 type(options_type) :: options 
 
 !variables - local
-integer(in64) :: ii,jj,offset,cnedge
+integer(in32) :: ii,jj,offset,cnedge
+integer(in32), dimension(:), allocatable :: cell_vertices
 
 !open vtu file
 open(11,file=filename) 
@@ -219,26 +209,14 @@ write(11,'(A)') '   </Points>'
 !write cells header
 write(11,'(A)') '   <Cells>'
 
-
-
-!build cell-edge loops
-
-
-
-
-
 !write cells
+mesh%edges_tag(:) = 0 
 write(11,'(A)') '    <DataArray type="Int32" Name="connectivity" Format="ascii">'
 do ii=1,mesh%ncell
-
-    do jj=mesh%cells_edges_start(ii),mesh%cells_edges_start(ii+1)-1
-        write(11,'(A,I0)') '     ',mesh%edges_v1(mesh%cells_edges(jj)) - 1
+    cell_vertices = get_cell_vertices(mesh,ii)
+    do jj=1,size(cell_vertices)
+        write(11,'(A,I0)') '     ',cell_vertices(jj) - 1
     end do 
-
-
-    ! do jj=1,mesh%cells(ii)%nedge
-    !     write(11,'(A,I0)') '     ',mesh%cells(ii)%edgev1(jj) - 1
-    ! end do 
 end do 
 write(11,'(A)') '    </DataArray>'
 
@@ -318,8 +296,16 @@ if (options%mode == 'solve') then
     write(11,'(A)') '    </DataArray>'
 end if 
 
-! !write adjoint variables
-! if (options%mode == 'adjoint') then 
+!write adjoint variables
+if (options%mode == 'adjoint') then 
+
+    !colour 
+    write(11,'(A)') '    <DataArray type="Int32" Name="cell_colour" format="ascii" NumberOfComponents="1">'
+    do ii=1,mesh%ncell
+        write(11,'(A,I0)')'     ',mesh%cells_colour(ii)
+    end do 
+    write(11,'(A)') '    </DataArray>'
+
 
 !     !psirho 
 !     write(11,'(A)') '    <DataArray type="Float64" Name="psi_rho" format="ascii" NumberOfComponents="1">'
@@ -341,7 +327,7 @@ end if
 !         write(11,'(A,E23.16)')'     ',mesh%psi_e(ii)
 !     end do 
 !     write(11,'(A)') '    </DataArray>'
-! end if 
+end if 
 
 !write cell data footer
 write(11,'(A)') '   </CellData>'

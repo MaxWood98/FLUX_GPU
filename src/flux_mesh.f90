@@ -178,7 +178,7 @@ call sort_mesh_edges(mesh)
 call link_cells2edges(mesh)
 
 !debug ===
-do ii = 1,10!mesh%ncell
+do ii = 1,2!mesh%ncell
     print *, '====== cell: ',ii, 'nedge = ',mesh%cells_edges_start(ii+1) - mesh%cells_edges_start(ii)
     do jj=mesh%cells_edges_start(ii),mesh%cells_edges_start(ii+1)-1
         ceentry = mesh%cells_edges(jj)
@@ -193,6 +193,80 @@ call get_cell_volumes(mesh)
 !get edge geometries 
 call get_edge_geometries(mesh)
 end subroutine initialise_mesh
+
+!get cell nvertex ===============
+function get_cell_nvertex(mesh,cidx) result(nvertex)
+implicit none
+
+!variables - inout
+integer(in32) :: cidx,nvertex
+type(mesh_type) :: mesh
+
+!evaluate
+nvertex = mesh%cells_edges_start(cidx+1) - mesh%cells_edges_start(cidx)
+end function get_cell_nvertex
+
+!get cell vertices ===============
+function get_cell_vertices(mesh,cidx) result(cell_vertices)
+implicit none
+
+!variables - inout
+integer(in32) :: cidx
+type(mesh_type) :: mesh
+integer(in32), dimension(:), allocatable :: cell_vertices
+
+!variables - local
+integer(in32) :: ii,jj 
+integer(in32) :: vidx,eidx,etgt,cnvtx,nvf
+
+!set array size 
+cnvtx = get_cell_nvertex(mesh,cidx)
+allocate(cell_vertices(cnvtx))
+
+!get first vertex at start of edge on this cell
+eidx = mesh%cells_edges(mesh%cells_edges_start(cidx))
+if (mesh%edges_c1(eidx) == cidx) then 
+    vidx = mesh%edges_v1(eidx)
+else
+    vidx = mesh%edges_v2(eidx)
+end if 
+
+!accumulate vertices
+cell_vertices(:) = -1
+cell_vertices(1) = vidx
+do ii=2,cnvtx
+
+    !get next vertex
+    if (mesh%edges_v1(eidx) == vidx) then 
+        vidx = mesh%edges_v2(eidx)
+    elseif (mesh%edges_v2(eidx) == vidx) then 
+        vidx = mesh%edges_v1(eidx)
+    end if  
+
+    !get next edge 
+    nvf = 0 
+    do jj=mesh%cells_edges_start(cidx),mesh%cells_edges_start(cidx+1)-1
+        etgt = mesh%cells_edges(jj)
+        if (etgt .NE. eidx) then 
+            if (mesh%edges_v1(etgt) == vidx) then 
+                eidx = etgt
+                nvf = 1
+                exit
+            elseif (mesh%edges_v2(etgt) == vidx) then 
+                eidx = etgt
+                nvf = 1
+                exit
+            end if 
+        end if 
+    end do 
+    if (nvf == 0) then 
+        print *, '** cell next edge not located'
+    end if 
+
+    !accumulate
+    cell_vertices(ii) = vidx
+end do 
+end function get_cell_vertices
 
 !build cell-edge csr ===============
 subroutine link_cells2edges(mesh)
