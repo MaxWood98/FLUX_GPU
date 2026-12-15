@@ -557,23 +557,10 @@ integer(in64) :: column_offset_index
 real(dp) :: h
 complex(dp) :: w10(mesh_cpx%ncell),w20(mesh_cpx%ncell),w30(mesh_cpx%ncell),w40(mesh_cpx%ncell)
 complex(dp) :: pr1c(mesh_cpx%ncell),pr2c(mesh_cpx%ncell),pr3c(mesh_cpx%ncell),pr4c(mesh_cpx%ncell)
-! complex(dp), dimension(:), allocatable :: pr1c,pr2c,pr3c,pr4c
 complex(dp) :: pr1ct,pr2ct,pr3ct,pr4ct
 
 !define the complex stepsize
 h = 1e-40_dp 
-
-
-! allocate(pr1c(mesh_cpx%ncell))
-! allocate(pr2c(mesh_cpx%ncell))
-! allocate(pr3c(mesh_cpx%ncell))
-! allocate(pr4c(mesh_cpx%ncell))
-
-
-!!$acc enter data copyin(h)
-!$acc enter data create(pr1c,pr2c,pr3c,pr4c)
-!$acc enter data create(w10,w20,w30,w40)
-
 
 !initialise dissipation
 mesh_cpx%edges_d1(:) = cmplx(0.0d0,0.0d0,dp) 
@@ -581,8 +568,19 @@ mesh_cpx%edges_d2(:) = cmplx(0.0d0,0.0d0,dp)
 mesh_cpx%edges_d3(:) = cmplx(0.0d0,0.0d0,dp) 
 mesh_cpx%edges_d4(:) = cmplx(0.0d0,0.0d0,dp) 
 
-!initialise conservative variables
+!initialise gpu data
 !$acc parallel loop
+do ee=1,mesh_cpx%nedge
+    mesh_cpx%edges_d1(ee) = cmplx(0.0d0,0.0d0,dp) 
+    mesh_cpx%edges_d2(ee) = cmplx(0.0d0,0.0d0,dp) 
+    mesh_cpx%edges_d3(ee) = cmplx(0.0d0,0.0d0,dp) 
+    mesh_cpx%edges_d4(ee) = cmplx(0.0d0,0.0d0,dp) 
+end do 
+!$acc enter data create(pr1c,pr2c,pr3c,pr4c)
+!$acc enter data create(w10,w20,w30,w40)
+
+!initialise conservative variables
+!$acc parallel loop gang
 do cc=1,mesh_cpx%ncell
     call prim2con_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
     w10(cc) = mesh_cpx%w1(cc)
@@ -621,8 +619,7 @@ do clr=1,ncolour
     do vv=1,4 !perturb each conservative variable in all cells of this colour
 
         !perturb variables 
-        !!$OMP parallel do 
-        !$acc parallel loop
+        !$acc parallel loop gang
         do cc=1,mesh_cpx%ncell
             if (mesh_cpx%cells_colour(cc) == clr) then 
                 if (vv == 1) then 
@@ -636,19 +633,13 @@ do clr=1,ncolour
                 end if 
             end if  
         end do 
-        !!$OMP end parallel do 
-        !!$OMP parallel do 
-        !$acc parallel loop
+        !$acc parallel loop gang
         do cc=1,mesh_cpx%ncell
             call con2prim_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),mesh_cpx%e(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
         end do 
-        !!$OMP end parallel do 
 
         !evaluate the residual 
-        !!$OMP parallel
         call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
-        !!$OMP end parallel 
-        !!$OMP parallel do private(ee)
         !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct)
         do cc=1,mesh_cpx%ncell
             pr1ct = cmplx(0.0d0,0.0d0,dp) 
@@ -665,23 +656,8 @@ do clr=1,ncolour
             pr2c(cc) = pr2ct
             pr3c(cc) = pr3ct
             pr4c(cc) = pr4ct
-
-            ! pr1c(cc) = cmplx(0.0d0,0.0d0,dp) 
-            ! pr2c(cc) = cmplx(0.0d0,0.0d0,dp) 
-            ! pr3c(cc) = cmplx(0.0d0,0.0d0,dp) 
-            ! pr4c(cc) = cmplx(0.0d0,0.0d0,dp) 
-            ! do ee=mesh_cpx%cells_edges_start(cc),mesh_cpx%cells_edges_start(cc+1)-1
-            !     pr1c(cc) = pr1c(cc) + (mesh_cpx%edges_r1(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-            !     pr2c(cc) = pr2c(cc) + (mesh_cpx%edges_r2(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-            !     pr3c(cc) = pr3c(cc) + (mesh_cpx%edges_r3(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-            !     pr4c(cc) = pr4c(cc) + (mesh_cpx%edges_r4(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-            ! end do 
         end do
-        !!$OMP end parallel do 
-
         !$acc update self(pr1c,pr2c,pr3c,pr4c)
-
-
 
         !extract non-zero values and populate the flow jacobian 
         do cc=1,mesh_cpx%ncell
@@ -784,19 +760,22 @@ do clr=1,ncolour
 end do 
 
 !reset the primative variables 
-mesh_cpx%w1 = w10 
-mesh_cpx%w2 = w20 
-mesh_cpx%w3 = w30 
-mesh_cpx%w4 = w40 
+
 !!$OMP parallel do 
 do cc=1,mesh_cpx%ncell
+    mesh_cpx%w1(cc) = w10(cc)
+    mesh_cpx%w2(cc) = w20(cc) 
+    mesh_cpx%w3(cc) = w30(cc) 
+    mesh_cpx%w4(cc) = w40(cc) 
     call con2prim_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),mesh_cpx%e(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
 end do 
 !!$OMP end parallel do 
 
+!$acc update self(mesh_cpx%w1,mesh_cpx%w2,mesh_cpx%w3,mesh_cpx%w4)
+
+!clean up 
 !$acc exit data delete(pr1c,pr2c,pr3c,pr4c)
 !$acc exit data delete(w10,w20,w30,w40)
-
 return 
 end subroutine build_flow_jacobian_sparse
 

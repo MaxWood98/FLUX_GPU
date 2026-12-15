@@ -3,8 +3,8 @@
 # buildargs = -O0 -Wall -Mbounds -Mbackslash -gpu=cc89
 
 # buildargs = -O0 -Wall -Mbackslash -Mbounds -g -traceback
-# buildargs = -O0 -Wall -Mbackslash -acc -Minfo=accel -gpu=cc89
-buildargs = -O3 -Mbackslash -acc -Minfo=accel -gpu=cc89
+buildargs = -O0 -Wall -Mbackslash -acc -Minfo=accel -gpu=cc89
+# buildargs = -O3 -Mbackslash -acc -Minfo=accel -gpu=cc89
 
 
 #build settings
