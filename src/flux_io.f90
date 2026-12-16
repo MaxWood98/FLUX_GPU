@@ -346,12 +346,12 @@ if (options%mode == 'adjoint') then
     end do 
     write(11,'(A)') '    </DataArray>'
 
-    ! !vertex derivative 
-    ! write(11,'(A)') '    <DataArray type="Float64" Name="vertex_derivative" format="ascii" NumberOfComponents="3">'
-    ! do ii=1,mesh%nvertex
-    !     write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%vertex_derivative_x(ii),' ',mesh%vertex_derivative_y(ii),' ',0.0d0 
-    ! end do 
-    ! write(11,'(A)') '    </DataArray>'
+    !vertex derivative 
+    write(11,'(A)') '    <DataArray type="Float64" Name="vertex_derivative" format="ascii" NumberOfComponents="3">'
+    do ii=1,mesh%nvertex
+        write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%vertex_derivative_x(ii),' ',mesh%vertex_derivative_y(ii),' ',0.0d0 
+    end do 
+    write(11,'(A)') '    </DataArray>'
 end if 
 
 !write point data footer
@@ -409,24 +409,24 @@ return
 end subroutine read_flow_field
 
 !write gradient =========================
-! subroutine write_gradient(filename,mesh)
-! implicit none 
+subroutine write_gradient(filename,mesh)
+implicit none 
 
-! !variables - inout
-! character(*), intent(in) :: filename
-! type(mesh_type) :: mesh 
+!variables - inout
+character(*), intent(in) :: filename
+type(mesh_type) :: mesh 
 
-! !variables local
-! integer(in64) :: vv  
+!variables local
+integer(in64) :: vv  
 
-! !write
-! open(11,file=filename) 
-! do vv=1,mesh%nvertex
-!     write(11,'(E23.16,A,E23.16)') mesh%vertex_derivative_x(vv),' ',mesh%vertex_derivative_y(vv)
-! end do 
-! close(11)
-! return 
-! end subroutine write_gradient
+!write
+open(11,file=filename) 
+do vv=1,mesh%nvertex
+    write(11,'(E23.16,A,E23.16)') mesh%vertex_derivative_x(vv),' ',mesh%vertex_derivative_y(vv)
+end do 
+close(11)
+return 
+end subroutine write_gradient
 
 !write forces =========================
 subroutine write_forces(filename,mesh)

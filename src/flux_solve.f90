@@ -100,13 +100,8 @@ type(options_type) :: options
 !variables - local 
 integer(in64) :: ii,ee,cc
 integer(in64) :: iteration
-logical :: resconv,nanflag
 real(dp) :: rhores,rhores0
 real(dp) :: specrad
-
-!initialise flags
-resconv = .false.
-nanflag = .false.
 
 !initialise mesh arrays on the gpu 
 if (options%cdisplay) then    
@@ -139,16 +134,6 @@ end if
 !solve 
 do iteration=1,options%niter_max
 
-    !convergence cycle condition
-    if (resconv) then
-        cycle
-    end if
-
-    !nan value cycle condition 
-    if (nanflag) then 
-        cycle 
-    end if
-
     !evaluate edge spectral radii
     !$acc parallel loop gang
     do ee=1,mesh%nedge
@@ -167,7 +152,7 @@ do iteration=1,options%niter_max
     end do 
 
     !rk iterate this timestep 
-    call rk_iterate(mesh,options,nanflag)
+    call rk_iterate(mesh,options)
 
     !evaluate forces
     call get_forces(mesh,options)
@@ -190,7 +175,7 @@ do iteration=1,options%niter_max
     rhores = log10(sqrt(rhores)/rhores0)
     mesh%rhores = rhores
     if (rhores .LE. options%residual_convtol) then 
-        resconv = .true.
+        exit
     end if 
 
     !display                 
@@ -223,13 +208,12 @@ call get_forces(mesh,options)
 end subroutine flux_flow_solve
 
 !rk iterate ===============
-subroutine rk_iterate(mesh,options,nanflag)
+subroutine rk_iterate(mesh,options)
 implicit none 
 
 !variables - inout
 type(mesh_type) :: mesh 
 type(options_type) :: options 
-logical :: nanflag
 
 !variables - local 
 integer(in64) :: rr,ee,cc

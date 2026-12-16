@@ -779,165 +779,181 @@ end do
 return 
 end subroutine build_flow_jacobian_sparse
 
-! !sparse grid jacobian ===============
-! subroutine build_grid_jacobian_sparse(mesh_cpx,options,dRdX)
-! implicit none
+!sparse grid jacobian ===============
+subroutine build_grid_jacobian_sparse(mesh_cpx,options,dRdX)
+implicit none
 
-! !variables - inout
-! type(flux_mesh_cpx) :: mesh_cpx 
-! type(flux_options) :: options 
-! type(csc_matrix) :: dRdX
+!variables - inout
+type(mesh_type_cpx) :: mesh_cpx 
+type(options_type) :: options 
+type(csc_matrix) :: dRdX
 
-! !variables - local 
-! integer(in64) :: clr,cc,vv,ee,rr,aa
-! integer(in64) :: ncolour,r0,col_offset,row,col,cadj,nblock
-! integer(in64) :: column_offset_index
-! real(dp) :: h
-! complex(dp) :: pr1c(mesh_cpx%ncell),pr2c(mesh_cpx%ncell),pr3c(mesh_cpx%ncell),pr4c(mesh_cpx%ncell)
-! complex(dp) :: coordinatetes0_x(mesh_cpx%nvertex),coordinatetes0_y(mesh_cpx%nvertex)
+!variables - local 
+integer(in64) :: clr,cc,vv,ee,rr,aa
+integer(in64) :: ncolour,r0,col_offset,row,col,cadj,nblock,vertex_ncell
+integer(in64) :: column_offset_index,sum_vncell
+integer(in64) :: vertex_ncells(mesh_cpx%nvertex)
+real(dp) :: h
+complex(dp) :: pr1ct,pr2ct,pr3ct,pr4ct
+complex(dp) :: pr1c(mesh_cpx%ncell),pr2c(mesh_cpx%ncell),pr3c(mesh_cpx%ncell),pr4c(mesh_cpx%ncell)
+complex(dp) :: coordinatetes0(mesh_cpx%nvertex,2)
 
-! !define the complex stepsize
-! h = 1e-40_dp 
+!define the complex stepsize
+h = 1e-40_dp 
 
-! !initialise dissipation
-! mesh_cpx%edges_d1(:) = cmplx(0.0d0,0.0d0,dp) 
-! mesh_cpx%edges_d2(:) = cmplx(0.0d0,0.0d0,dp) 
-! mesh_cpx%edges_d3(:) = cmplx(0.0d0,0.0d0,dp) 
-! mesh_cpx%edges_d4(:) = cmplx(0.0d0,0.0d0,dp) 
+!initialise dissipation
+mesh_cpx%edges_d1(:) = cmplx(0.0d0,0.0d0,dp) 
+mesh_cpx%edges_d2(:) = cmplx(0.0d0,0.0d0,dp) 
+mesh_cpx%edges_d3(:) = cmplx(0.0d0,0.0d0,dp) 
+mesh_cpx%edges_d4(:) = cmplx(0.0d0,0.0d0,dp) 
 
-! !store the initial coordinates
-! do cc=1,mesh_cpx%nvertex
-!     coordinatetes0_x(cc) = mesh_cpx%vertices(cc)%coordinate(1)
-!     coordinatetes0_y(cc) = mesh_cpx%vertices(cc)%coordinate(2)
-! end do 
+!initialise gpu data
+!$acc parallel loop
+do ee=1,mesh_cpx%nedge
+    mesh_cpx%edges_d1(ee) = cmplx(0.0d0,0.0d0,dp) 
+    mesh_cpx%edges_d2(ee) = cmplx(0.0d0,0.0d0,dp) 
+    mesh_cpx%edges_d3(ee) = cmplx(0.0d0,0.0d0,dp) 
+    mesh_cpx%edges_d4(ee) = cmplx(0.0d0,0.0d0,dp) 
+end do 
+!$acc enter data create(pr1c,pr2c,pr3c,pr4c)
 
-! !allocate the sparse flow jacobian 
-! dRdX%nnz = sum(mesh_cpx%vertices%ncell)*8
-! if (options%cdisplay) then
-!     write(*,'(A,I0,A)') '    {grid jacobian nnz = ',dRdX%nnz,'}'
-!     write(*,'(A,F8.6,A)') '    {grid jacobian sparsity = ',(real(dRdX%nnz,dp)/real(8_in64*mesh_cpx%ncell*mesh_cpx%nvertex,dp))*100.0d0,'%}'
-! end if 
-! dRdX%nrow = 4*mesh_cpx%ncell
-! dRdX%ncol = 2*mesh_cpx%nvertex
-! allocate(dRdX%row(dRdX%nnz))
-! allocate(dRdX%column(dRdX%nnz))
-! allocate(dRdX%value(dRdX%nnz))
-! allocate(dRdX%col_pointer(2*mesh_cpx%nvertex + 1))
-! dRdX%row(:) = 0
-! dRdX%column(:) = 0
-! dRdX%value(:) = 0.0d0 
-! dRdX%col_pointer(:) = 0 
+!store the initial coordinates
+coordinatetes0 = mesh_cpx%vertices
+!$acc enter data copyin(coordinatetes0)
+
+!get the vertex-cell sum
+sum_vncell = 0
+do vv=1,mesh_cpx%nvertex
+    vertex_ncell =  get_vertex_ncell_cpx(mesh_cpx,vv)
+    vertex_ncells(vv) = vertex_ncell
+    sum_vncell = sum_vncell + vertex_ncell 
+end do 
+
+!allocate the sparse flow jacobian 
+dRdX%nnz = sum_vncell*8 !sum(mesh_cpx%vertices%ncell)*8
+if (options%cdisplay) then
+    write(*,'(A,I0,A)') '    {grid jacobian nnz = ',dRdX%nnz,'}'
+    write(*,'(A,F8.6,A)') '    {grid jacobian sparsity = ',(real(dRdX%nnz,dp)/real(8_in64*mesh_cpx%ncell*mesh_cpx%nvertex,dp))*100.0d0,'%}'
+end if 
+dRdX%nrow = 4*mesh_cpx%ncell
+dRdX%ncol = 2*mesh_cpx%nvertex
+allocate(dRdX%row(dRdX%nnz))
+allocate(dRdX%column(dRdX%nnz))
+allocate(dRdX%value(dRdX%nnz))
+allocate(dRdX%col_pointer(2*mesh_cpx%nvertex + 1))
+dRdX%row(:) = 0
+dRdX%column(:) = 0
+dRdX%value(:) = 0.0d0 
+dRdX%col_pointer(:) = 0 
  
-! !evaluate the jacobian 
-! dRdX%col_pointer(1) = 1
-! nblock = sum(mesh_cpx%vertices%ncell)*4 
-! ncolour = maxval(mesh_cpx%vertices_colour)
-! do clr=1,ncolour
-!     if (options%cdisplay) then 
-!         write(*,'(A,I0,A,I0)') '    colour: ',clr,'/',ncolour
-!     end if 
-!     do vv=1,2 !perturb each coordinate at vertices of this colour
+!evaluate the jacobian 
+dRdX%col_pointer(1) = 1
+nblock = sum_vncell*4 !sum(mesh_cpx%vertices%ncell)*4 
+ncolour = maxval(mesh_cpx%vertices_colour)
+do clr=1,ncolour
+    if (options%cdisplay) then 
+        write(*,'(A,I0,A,I0)') '    colour: ',clr,'/',ncolour
+    end if 
+    do vv=1,2 !perturb each coordinate at vertices of this colour
 
-!         !perturb variables 
-!         !$OMP parallel do 
-!         do cc=1,mesh_cpx%nvertex
-!             if (mesh_cpx%vertices_colour(cc) == clr) then 
-!                 if (vv == 1) then 
-!                     mesh_cpx%vertices(cc)%coordinate(1) = mesh_cpx%vertices(cc)%coordinate(1) + cmplx(0.0d0,h,dp)
-!                 elseif (vv == 2) then 
-!                     mesh_cpx%vertices(cc)%coordinate(2) = mesh_cpx%vertices(cc)%coordinate(2) + cmplx(0.0d0,h,dp)
-!                 end if 
-!             end if  
-!         end do 
-!         !$OMP end parallel do 
+        !perturb variables 
+        do cc=1,mesh_cpx%nvertex
+            if (mesh_cpx%vertices_colour(cc) == clr) then 
+                mesh_cpx%vertices(cc,vv) = mesh_cpx%vertices(cc,vv) + cmplx(0.0d0,h,dp)
+            end if  
+        end do 
+        
+        !update edge geometries
+        call get_edge_geometries_cpx(mesh_cpx) 
+        !$acc update device(mesh_cpx%edges_length,mesh_cpx%edges_nx,mesh_cpx%edges_ny,mesh_cpx%edges_dx,mesh_cpx%edges_dy)
 
-!         !update edge geometries 
-!         call mesh_cpx%get_edges_geometry()
+        !evaluate the residual
+        call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
+        !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct)
+        do cc=1,mesh_cpx%ncell
+            pr1ct = cmplx(0.0d0,0.0d0,dp) 
+            pr2ct = cmplx(0.0d0,0.0d0,dp) 
+            pr3ct = cmplx(0.0d0,0.0d0,dp) 
+            pr4ct = cmplx(0.0d0,0.0d0,dp) 
+            do ee=mesh_cpx%cells_edges_start(cc),mesh_cpx%cells_edges_start(cc+1)-1
+                pr1ct = pr1ct + (mesh_cpx%edges_r1(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                pr2ct = pr2ct + (mesh_cpx%edges_r2(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                pr3ct = pr3ct + (mesh_cpx%edges_r3(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                pr4ct = pr4ct + (mesh_cpx%edges_r4(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+            end do 
+            pr1c(cc) = pr1ct
+            pr2c(cc) = pr2ct
+            pr3c(cc) = pr3ct
+            pr4c(cc) = pr4ct
+        end do
+        !$acc update self(pr1c,pr2c,pr3c,pr4c)
 
-!         !evaluate the residual 
-!         !$OMP parallel
-!         call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
-!         !$OMP end parallel
-!         !$OMP parallel do private(ee)
-!         do cc=1,mesh_cpx%ncell
-!             pr1c(cc) = cmplx(0.0d0,0.0d0,dp) 
-!             pr2c(cc) = cmplx(0.0d0,0.0d0,dp) 
-!             pr3c(cc) = cmplx(0.0d0,0.0d0,dp) 
-!             pr4c(cc) = cmplx(0.0d0,0.0d0,dp) 
-!             do ee=1,mesh_cpx%cells(cc)%nedge
-!                 pr1c(cc) = pr1c(cc) + (mesh_cpx%edges_r1(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
-!                 pr2c(cc) = pr2c(cc) + (mesh_cpx%edges_r2(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
-!                 pr3c(cc) = pr3c(cc) + (mesh_cpx%edges_r3(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
-!                 pr4c(cc) = pr4c(cc) + (mesh_cpx%edges_r4(mesh_cpx%cells(cc)%edge(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells(cc)%edge(ee)))*mesh_cpx%cells(cc)%edge_sign(ee)
-!             end do 
-!         end do
-!         !$OMP end parallel do 
+        !extract non-zero values and populate the grid jacobian 
+        do cc=1,mesh_cpx%nvertex
+            if (mesh_cpx%vertices_colour(cc) == clr) then 
 
-!         !extract non-zero values and populate the grid jacobian 
-!         do cc=1,mesh_cpx%nvertex
-!             if (mesh_cpx%vertices_colour(cc) == clr) then 
+                !reset the column index offset
+                column_offset_index = 0 
 
-!                 !reset the column index offset
-!                 column_offset_index = 0 
+                !get the location of the start of this column in the sparse structure
+                vertex_ncell = vertex_ncells(cc) 
+                r0 = sum(vertex_ncells(1:cc-1))*4 + nblock*(vv - 1) + 1
+                ! r0 = sum(mesh_cpx%vertices(1:cc-1)%ncell)*4 + nblock*(vv - 1) + 1
 
-!                 !get the location of the start of this column in the sparse structure
-!                 r0 = sum(mesh_cpx%vertices(1:cc-1)%ncell)*4 + nblock*(vv - 1) + 1
+                !get the column corrsponding to this vertex cc and this coordinate vv
+                col = cc + (vv - 1)*mesh_cpx%nvertex
 
-!                 !get the column corrsponding to this vertex cc and this coordinate vv
-!                 col = cc + (vv - 1)*mesh_cpx%nvertex
+                !extract each residual for this vertices adjacent cells
+                do aa=mesh_cpx%vertex_cells_start(cc),mesh_cpx%vertex_cells_start(cc+1)-1
 
-!                 !extract each residual for this vertices adjacent cells
-!                 do aa=1,mesh_cpx%vertices(cc)%ncell
+                    !get the adjacent cell 
+                    cadj = mesh_cpx%vertex_cells(aa)
 
-!                     !get the adjacent cell 
-!                     cadj = mesh_cpx%vertices(cc)%cells(aa)
-
-!                     !extract each residual for this cell
-!                     do rr=1,4
+                    !extract each residual for this cell
+                    do rr=1,4
                         
-!                         !get the row index of this entry 
-!                         row = cadj + (rr - 1)*mesh_cpx%ncell
+                        !get the row index of this entry 
+                        row = cadj + (rr - 1)*mesh_cpx%ncell
 
-!                         !get the col_offset of the entry for this cell in this column
-!                         col_offset = column_offset_index
-!                         column_offset_index = column_offset_index + 1
+                        !get the col_offset of the entry for this cell in this column
+                        col_offset = column_offset_index
+                        column_offset_index = column_offset_index + 1
 
-!                         !insert the values
-!                         if (rr == 1) then 
-!                             dRdX%value(r0 + col_offset) = aimag(pr1c(cadj))/h
-!                         elseif (rr == 2) then 
-!                             dRdX%value(r0 + col_offset) = aimag(pr2c(cadj))/h
-!                         elseif (rr == 3) then 
-!                             dRdX%value(r0 + col_offset) = aimag(pr3c(cadj))/h
-!                         elseif (rr == 4) then 
-!                             dRdX%value(r0 + col_offset) = aimag(pr4c(cadj))/h
-!                         end if 
-!                         dRdX%column(r0 + col_offset) = col
-!                         dRdX%row(r0 + col_offset) = row
-!                     end do 
-!                 end do 
+                        !insert the values
+                        if (rr == 1) then 
+                            dRdX%value(r0 + col_offset) = aimag(pr1c(cadj))/h
+                        elseif (rr == 2) then 
+                            dRdX%value(r0 + col_offset) = aimag(pr2c(cadj))/h
+                        elseif (rr == 3) then 
+                            dRdX%value(r0 + col_offset) = aimag(pr3c(cadj))/h
+                        elseif (rr == 4) then 
+                            dRdX%value(r0 + col_offset) = aimag(pr4c(cadj))/h
+                        end if 
+                        ! print *, dRdX%value(r0 + col_offset)
+                        dRdX%column(r0 + col_offset) = col
+                        dRdX%row(r0 + col_offset) = row
+                    end do 
+                end do 
                 
-!                 !set the column end pointer 
-!                 dRdX%col_pointer(col+1) = r0 + col_offset + 1
-!             end if 
-!         end do 
+                !set the column end pointer 
+                dRdX%col_pointer(col+1) = r0 + col_offset + 1
+            end if 
+        end do 
 
-!         !reset variables 
-!         !$OMP parallel do 
-!         do cc=1,mesh_cpx%nvertex
-!             if (mesh_cpx%vertices_colour(cc) == clr) then 
-!                 if (vv == 1) then 
-!                     mesh_cpx%vertices(cc)%coordinate(1) = coordinatetes0_x(cc)
-!                 elseif (vv == 2) then 
-!                     mesh_cpx%vertices(cc)%coordinate(2) = coordinatetes0_y(cc)
-!                 end if 
-!             end if  
-!         end do 
-!         !$OMP end parallel do 
-!     end do 
-! end do 
-! return 
-! end subroutine build_grid_jacobian_sparse
+        !reset variables 
+        do cc=1,mesh_cpx%nvertex
+            if (mesh_cpx%vertices_colour(cc) == clr) then 
+                mesh_cpx%vertices(cc,:) = coordinatetes0(cc,:)
+            end if  
+        end do 
+    end do 
+end do 
+
+!clean up 
+!$acc exit data delete(pr1c,pr2c,pr3c,pr4c)
+!$acc exit data delete(coordinatetes0)
+return 
+end subroutine build_grid_jacobian_sparse
 
 !construct complex mesh
 subroutine construct_complex_mesh(mesh_cpx,mesh,options)
@@ -949,8 +965,7 @@ type(mesh_type_cpx) :: mesh_cpx
 type(options_type) :: options 
 
 !variables - local 
-integer(in64) :: ii,jj
-integer(in64) :: cindex,nedge
+integer(in64) :: ii
 
 !set item counts
 mesh_cpx%nvertex = mesh%nvertex
@@ -1317,22 +1332,20 @@ mesh%psi_u = mesh%psi(mesh%ncell+1:2*mesh%ncell)
 mesh%psi_v = mesh%psi(2*mesh%ncell+1:3*mesh%ncell)
 mesh%psi_e = mesh%psi(3*mesh%ncell+1:4*mesh%ncell)
 
-! !evaluate the grid jacobian 
-! call build_grid_jacobian_sparse(mesh_cpx,options,dRdX_sp)
+!evaluate the grid jacobian 
+call build_grid_jacobian_sparse(mesh_cpx,options,dRdX_sp)
 
-! !evaluate the total derivative
-! allocate(dtotal(2*mesh%nvertex))
-! !$OMP parallel
-! call csc_vector_product(dRdX_sp,mesh%psi,dtotal)
-! !$OMP end parallel 
-! dtotal = dtotal - dJdX
-! dtotal = -dtotal
+!evaluate the total derivative
+allocate(dtotal(2*mesh%nvertex))
+call csc_vector_product(dRdX_sp,mesh%psi,dtotal)
+dtotal = dtotal - dJdX
+dtotal = -dtotal
 
-! !extract the total derivative
-! allocate(mesh%vertex_derivative_x(mesh%nvertex))
-! allocate(mesh%vertex_derivative_y(mesh%nvertex))
-! mesh%vertex_derivative_x = dtotal(1:mesh%nvertex)
-! mesh%vertex_derivative_y = dtotal(mesh%nvertex+1:2*mesh%nvertex)
+!extract the total derivative
+allocate(mesh%vertex_derivative_x(mesh%nvertex))
+allocate(mesh%vertex_derivative_y(mesh%nvertex))
+mesh%vertex_derivative_x = dtotal(1:mesh%nvertex)
+mesh%vertex_derivative_y = dtotal(mesh%nvertex+1:2*mesh%nvertex)
 return 
 end subroutine flux_adjoint_solve
 

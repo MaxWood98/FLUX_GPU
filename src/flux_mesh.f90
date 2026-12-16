@@ -333,6 +333,30 @@ do ii=2,cnvtx
 end do 
 end function get_cell_vertices
 
+!get vertex ncell ===============
+function get_vertex_ncell(mesh,vidx) result(ncell)
+implicit none
+
+!variables - inout
+integer(in64) :: vidx,ncell
+type(mesh_type) :: mesh
+
+!evaluate
+ncell = mesh%vertex_cells_start(vidx+1) - mesh%vertex_cells_start(vidx)
+end function get_vertex_ncell
+
+!get vertex ncell (complex) ===============
+function get_vertex_ncell_cpx(mesh,vidx) result(ncell)
+implicit none
+
+!variables - inout
+integer(in64) :: vidx,ncell
+type(mesh_type_cpx) :: mesh
+
+!evaluate
+ncell = mesh%vertex_cells_start(vidx+1) - mesh%vertex_cells_start(vidx)
+end function get_vertex_ncell_cpx
+
 !build vertex-cell csr ===============
 subroutine link_vertices2cells(mesh)
 implicit none 
@@ -464,11 +488,13 @@ type(mesh_type) :: mesh
 integer(in32) :: ii
 
 !allocate
-allocate(mesh%edges_length(mesh%nedge))
-allocate(mesh%edges_nx(mesh%nedge))
-allocate(mesh%edges_ny(mesh%nedge))
-allocate(mesh%edges_dx(mesh%nedge))
-allocate(mesh%edges_dy(mesh%nedge))
+if (.NOT. allocated(mesh%edges_length)) then 
+    allocate(mesh%edges_length(mesh%nedge))
+    allocate(mesh%edges_nx(mesh%nedge))
+    allocate(mesh%edges_ny(mesh%nedge))
+    allocate(mesh%edges_dx(mesh%nedge))
+    allocate(mesh%edges_dy(mesh%nedge))
+end if 
 
 !evaluate 
 do ii=1,mesh%nedge
@@ -491,11 +517,13 @@ type(mesh_type_cpx) :: mesh
 integer(in32) :: ii
 
 !allocate
-allocate(mesh%edges_length(mesh%nedge))
-allocate(mesh%edges_nx(mesh%nedge))
-allocate(mesh%edges_ny(mesh%nedge))
-allocate(mesh%edges_dx(mesh%nedge))
-allocate(mesh%edges_dy(mesh%nedge))
+if (.NOT. allocated(mesh%edges_length)) then 
+    allocate(mesh%edges_length(mesh%nedge))
+    allocate(mesh%edges_nx(mesh%nedge))
+    allocate(mesh%edges_ny(mesh%nedge))
+    allocate(mesh%edges_dx(mesh%nedge))
+    allocate(mesh%edges_dy(mesh%nedge))
+end if 
 
 !evaluate 
 do ii=1,mesh%nedge

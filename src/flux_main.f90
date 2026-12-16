@@ -80,7 +80,6 @@ if (options%mode == 'solve') then !primal solve
     call flux_flow_solve(mesh,options)
 
     !post-process 
-    ! call write_vtk(mesh,options,'flow.vtk')
     call write_vtu(mesh,options,'flow.vtu')
     call write_flow_field('flowfield',mesh)
     call write_forces('forces',mesh)
@@ -93,11 +92,9 @@ elseif (options%mode == 'adjoint') then !adjoint solve
     call flux_adjoint_solve(mesh,options)
 
     !post-process 
-    ! call write_vtk(mesh,options,'flow.vtk')
     call write_vtu(mesh,options,'flow.vtu')
-    ! call write_gradient('gradient',mesh)
-    ! call write_forces('forces',mesh)
-
+    call write_gradient('gradient',mesh)
+    call write_forces('forces',mesh)
 end if 
 if (options%cdisplay) then
     print *, 'COMPLETE'
