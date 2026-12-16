@@ -1,7 +1,7 @@
 !flux 2d edge flux evaluation module 
 !max wood
-!version : 0.0.7
-!updated : 21-11-26
+!version : 0.1.0
+!updated : 16-12-26
 
 !module 
 module edge_flux

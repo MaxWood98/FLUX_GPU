@@ -1,7 +1,7 @@
 !flux 2d flow solve module 
 !max wood
-!version : 0.0.6
-!updated : 04-07-26
+!version : 0.1.0
+!updated : 16-12-26
 
 !module 
 module flux_solve
@@ -114,7 +114,7 @@ if (options%cdisplay) then
 end if
 
 !initialise
-!$acc parallel loop
+!$acc parallel loop gang
 do ii=1,mesh%ncell !set the conservative variables 
     call prim2con(mesh%rho(ii),mesh%u(ii),mesh%v(ii),mesh%p(ii),options%gamma,mesh%w1(ii),mesh%w2(ii),mesh%w3(ii),mesh%w4(ii))
 end do 
@@ -216,7 +216,7 @@ type(mesh_type) :: mesh
 type(options_type) :: options 
 
 !variables - local 
-integer(in64) :: rr,ee,cc
+integer(in64) :: rr,ee,cc,eidx
 real(dp) :: r1,r2,r3,r4,cell_stepsize
 
 !store the initial state of each cell and set the edge dissipation initial values 
@@ -259,10 +259,11 @@ do rr=1,options%rk_niter
         r3 = 0.0d0 
         r4 = 0.0d0 
         do ee=mesh%cells_edges_start(cc),mesh%cells_edges_start(cc+1)-1
-            r1 = r1 + (mesh%edges_r1(mesh%cells_edges(ee)) + mesh%edges_d1(mesh%cells_edges(ee)))*mesh%cells_edges_sign(ee)
-            r2 = r2 + (mesh%edges_r2(mesh%cells_edges(ee)) + mesh%edges_d2(mesh%cells_edges(ee)))*mesh%cells_edges_sign(ee)
-            r3 = r3 + (mesh%edges_r3(mesh%cells_edges(ee)) + mesh%edges_d3(mesh%cells_edges(ee)))*mesh%cells_edges_sign(ee)
-            r4 = r4 + (mesh%edges_r4(mesh%cells_edges(ee)) + mesh%edges_d4(mesh%cells_edges(ee)))*mesh%cells_edges_sign(ee)
+            eidx = mesh%cells_edges(ee)
+            r1 = r1 + (mesh%edges_r1(eidx) + mesh%edges_d1(eidx))*mesh%cells_edges_sign(ee)
+            r2 = r2 + (mesh%edges_r2(eidx) + mesh%edges_d2(eidx))*mesh%cells_edges_sign(ee)
+            r3 = r3 + (mesh%edges_r3(eidx) + mesh%edges_d3(eidx))*mesh%cells_edges_sign(ee)
+            r4 = r4 + (mesh%edges_r4(eidx) + mesh%edges_d4(eidx))*mesh%cells_edges_sign(ee)
         end do 
         cell_stepsize = rk4_alpha(rr)*(mesh%cells_dt(cc)/mesh%cells_volume(cc))
         mesh%w1(cc) = mesh%w10(cc) - cell_stepsize*r1
@@ -733,7 +734,7 @@ integer(in64) :: c
 type(mesh_type) :: mesh 
 
 !variables - local
-integer(in64) :: ee
+integer(in64) :: ee,eidx
 
 !evaluate 
 mesh%l1(c) = 0.0d0 
@@ -741,10 +742,11 @@ mesh%l2(c) = 0.0d0
 mesh%l3(c) = 0.0d0 
 mesh%l4(c) = 0.0d0 
 do ee=mesh%cells_edges_start(c),mesh%cells_edges_start(c+1)-1
-    mesh%l1(c) = mesh%l1(c) + mesh%edges_l1(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
-    mesh%l2(c) = mesh%l2(c) + mesh%edges_l2(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
-    mesh%l3(c) = mesh%l3(c) + mesh%edges_l3(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
-    mesh%l4(c) = mesh%l4(c) + mesh%edges_l4(mesh%cells_edges(ee))*mesh%cells_edges_sign(ee)
+    eidx = mesh%cells_edges(ee)
+    mesh%l1(c) = mesh%l1(c) + mesh%edges_l1(eidx)*mesh%cells_edges_sign(ee)
+    mesh%l2(c) = mesh%l2(c) + mesh%edges_l2(eidx)*mesh%cells_edges_sign(ee)
+    mesh%l3(c) = mesh%l3(c) + mesh%edges_l3(eidx)*mesh%cells_edges_sign(ee)
+    mesh%l4(c) = mesh%l4(c) + mesh%edges_l4(eidx)*mesh%cells_edges_sign(ee)
 end do 
 return 
 end subroutine cell_laplacian
@@ -759,7 +761,7 @@ integer(in64), intent(in) :: c
 type(mesh_type_cpx) :: mesh
 
 !variables - local 
-integer(in64) :: ee,e
+integer(in64) :: ee,eidx
 
 !evaluate
 mesh%l1(c) = cmplx(0.0d0,0.0d0,dp)
@@ -767,11 +769,11 @@ mesh%l2(c) = cmplx(0.0d0,0.0d0,dp)
 mesh%l3(c) = cmplx(0.0d0,0.0d0,dp)
 mesh%l4(c) = cmplx(0.0d0,0.0d0,dp)
 do ee=mesh%cells_edges_start(c),mesh%cells_edges_start(c+1)-1
-    e = mesh%cells_edges(ee)
-    mesh%l1(c) = mesh%l1(c) + mesh%edges_l1(e)*mesh%cells_edges_sign(ee)
-    mesh%l2(c) = mesh%l2(c) + mesh%edges_l2(e)*mesh%cells_edges_sign(ee)
-    mesh%l3(c) = mesh%l3(c) + mesh%edges_l3(e)*mesh%cells_edges_sign(ee)
-    mesh%l4(c) = mesh%l4(c) + mesh%edges_l4(e)*mesh%cells_edges_sign(ee)
+    eidx = mesh%cells_edges(ee)
+    mesh%l1(c) = mesh%l1(c) + mesh%edges_l1(eidx)*mesh%cells_edges_sign(ee)
+    mesh%l2(c) = mesh%l2(c) + mesh%edges_l2(eidx)*mesh%cells_edges_sign(ee)
+    mesh%l3(c) = mesh%l3(c) + mesh%edges_l3(eidx)*mesh%cells_edges_sign(ee)
+    mesh%l4(c) = mesh%l4(c) + mesh%edges_l4(eidx)*mesh%cells_edges_sign(ee)
 end do
 return
 end subroutine cell_laplacian_cpx
@@ -785,12 +787,17 @@ implicit none
 integer(in64) :: e
 type(mesh_type) :: mesh 
 
+!variables - local
+integer(in64) :: c1,c2
+
 !evaluate 
-if (mesh%edges_c2(e) .GT. 0) then 
-    mesh%edges_l1(e) = mesh%w1(mesh%edges_c1(e)) - mesh%w1(mesh%edges_c2(e))
-    mesh%edges_l2(e) = mesh%w2(mesh%edges_c1(e)) - mesh%w2(mesh%edges_c2(e))
-    mesh%edges_l3(e) = mesh%w3(mesh%edges_c1(e)) - mesh%w3(mesh%edges_c2(e))
-    mesh%edges_l4(e) = mesh%w4(mesh%edges_c1(e)) - mesh%w4(mesh%edges_c2(e))
+c1 = mesh%edges_c1(e)
+c2 = mesh%edges_c2(e)
+if (c2 .GT. 0) then 
+    mesh%edges_l1(e) = mesh%w1(c1) - mesh%w1(c2)
+    mesh%edges_l2(e) = mesh%w2(c1) - mesh%w2(c2)
+    mesh%edges_l3(e) = mesh%w3(c1) - mesh%w3(c2)
+    mesh%edges_l4(e) = mesh%w4(c1) - mesh%w4(c2)
 else
     mesh%edges_l1(e) = 0.0d0 
     mesh%edges_l2(e) = 0.0d0 
@@ -815,7 +822,7 @@ integer(in64) :: c1,c2
 !evaluate 
 c1 = mesh%edges_c1(e)
 c2 = mesh%edges_c2(e)
-if (c2 > 0) then
+if (c2 .GT. 0) then
     mesh%edges_l1(e) = mesh%w1(c1) - mesh%w1(c2)
     mesh%edges_l2(e) = mesh%w2(c1) - mesh%w2(c2)
     mesh%edges_l3(e) = mesh%w3(c1) - mesh%w3(c2)

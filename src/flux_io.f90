@@ -1,7 +1,7 @@
 !flux 2d io module 
 !max wood
-!version : 2.0.0
-!updated : 15-11-26
+!version : 2.0.1
+!updated : 16-12-26
 
 !module 
 module flux_io

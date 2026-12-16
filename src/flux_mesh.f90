@@ -233,8 +233,8 @@ implicit none
 type(mesh_type) :: mesh
 
 !variables - local
-integer(in32) :: ii,jj 
-integer(in32) :: ceentry
+! integer(in32) :: ii,jj 
+! integer(in32) :: ceentry
 
 !sort edges 
 call sort_mesh_edges(mesh)
@@ -243,13 +243,13 @@ call sort_mesh_edges(mesh)
 call link_cells2edges(mesh)
 
 !debug ===
-do ii = 1,2!mesh%ncell
-    print *, '====== cell: ',ii, 'nedge = ',mesh%cells_edges_start(ii+1) - mesh%cells_edges_start(ii)
-    do jj=mesh%cells_edges_start(ii),mesh%cells_edges_start(ii+1)-1
-        ceentry = mesh%cells_edges(jj)
-        print *, 'edge = ',ceentry,' : ',mesh%edges_c1(ceentry),mesh%edges_c2(ceentry),' sign = ',mesh%cells_edges_sign(jj)
-    end do 
-end do 
+! do ii = 1,2!mesh%ncell
+!     print *, '====== cell: ',ii, 'nedge = ',mesh%cells_edges_start(ii+1) - mesh%cells_edges_start(ii)
+!     do jj=mesh%cells_edges_start(ii),mesh%cells_edges_start(ii+1)-1
+!         ceentry = mesh%cells_edges(jj)
+!         print *, 'edge = ',ceentry,' : ',mesh%edges_c1(ceentry),mesh%edges_c2(ceentry),' sign = ',mesh%cells_edges_sign(jj)
+!     end do 
+! end do 
 !debug ===
 
 !evaluate cell volumes 
