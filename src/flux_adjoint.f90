@@ -1,7 +1,7 @@
 !flux 2d adjoint module 
 !max wood
-!version : 0.0.5
-!updated : 04-07-26
+!version : 0.1.0
+!updated : 16-12-26
 
 module flux_adjoint
 use flux_io
@@ -553,7 +553,7 @@ type(csc_matrix) :: dRdW
 !variables - local 
 integer(in64) :: clr,cc,vv,ee,rr,aa
 integer(in64) :: ncolour,r0,col_offset,row,col,cadj,nblock
-integer(in64) :: column_offset_index
+integer(in64) :: column_offset_index,eidx
 real(dp) :: h
 complex(dp) :: w10(mesh_cpx%ncell),w20(mesh_cpx%ncell),w30(mesh_cpx%ncell),w40(mesh_cpx%ncell)
 complex(dp) :: pr1c(mesh_cpx%ncell),pr2c(mesh_cpx%ncell),pr3c(mesh_cpx%ncell),pr4c(mesh_cpx%ncell)
@@ -652,17 +652,18 @@ do clr=1,ncolour
             end do 
             call get_edge_dissipations_cpx(mesh_cpx,options)
         end if  
-        !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct)
+        !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct,eidx)
         do cc=1,mesh_cpx%ncell
             pr1ct = cmplx(0.0d0,0.0d0,dp) 
             pr2ct = cmplx(0.0d0,0.0d0,dp) 
             pr3ct = cmplx(0.0d0,0.0d0,dp) 
             pr4ct = cmplx(0.0d0,0.0d0,dp) 
             do ee=mesh_cpx%cells_edges_start(cc),mesh_cpx%cells_edges_start(cc+1)-1
-                pr1ct = pr1ct + (mesh_cpx%edges_r1(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr2ct = pr2ct + (mesh_cpx%edges_r2(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr3ct = pr3ct + (mesh_cpx%edges_r3(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr4ct = pr4ct + (mesh_cpx%edges_r4(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                eidx = mesh_cpx%cells_edges(ee)
+                pr1ct = pr1ct + (mesh_cpx%edges_r1(eidx) + mesh_cpx%edges_d1(eidx))*mesh_cpx%cells_edges_sign(ee)
+                pr2ct = pr2ct + (mesh_cpx%edges_r2(eidx) + mesh_cpx%edges_d2(eidx))*mesh_cpx%cells_edges_sign(ee)
+                pr3ct = pr3ct + (mesh_cpx%edges_r3(eidx) + mesh_cpx%edges_d3(eidx))*mesh_cpx%cells_edges_sign(ee)
+                pr4ct = pr4ct + (mesh_cpx%edges_r4(eidx) + mesh_cpx%edges_d4(eidx))*mesh_cpx%cells_edges_sign(ee)
             end do 
             pr1c(cc) = pr1ct
             pr2c(cc) = pr2ct
@@ -798,7 +799,7 @@ type(csc_matrix) :: dRdX
 !variables - local 
 integer(in64) :: clr,cc,vv,ee,rr,aa
 integer(in64) :: ncolour,r0,col_offset,row,col,cadj,nblock,vertex_ncell
-integer(in64) :: column_offset_index,sum_vncell
+integer(in64) :: column_offset_index,sum_vncell,eidx
 integer(in64) :: vertex_ncells(mesh_cpx%nvertex)
 real(dp) :: h
 complex(dp) :: pr1ct,pr2ct,pr3ct,pr4ct
@@ -890,17 +891,18 @@ do clr=1,ncolour
         end if 
 
         ! call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
-        !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct)
+        !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct,eidx)
         do cc=1,mesh_cpx%ncell
             pr1ct = cmplx(0.0d0,0.0d0,dp) 
             pr2ct = cmplx(0.0d0,0.0d0,dp) 
             pr3ct = cmplx(0.0d0,0.0d0,dp) 
             pr4ct = cmplx(0.0d0,0.0d0,dp) 
             do ee=mesh_cpx%cells_edges_start(cc),mesh_cpx%cells_edges_start(cc+1)-1
-                pr1ct = pr1ct + (mesh_cpx%edges_r1(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d1(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr2ct = pr2ct + (mesh_cpx%edges_r2(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d2(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr3ct = pr3ct + (mesh_cpx%edges_r3(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d3(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
-                pr4ct = pr4ct + (mesh_cpx%edges_r4(mesh_cpx%cells_edges(ee)) + mesh_cpx%edges_d4(mesh_cpx%cells_edges(ee)))*mesh_cpx%cells_edges_sign(ee)
+                eidx = mesh_cpx%cells_edges(ee)
+                pr1ct = pr1ct + (mesh_cpx%edges_r1(eidx) + mesh_cpx%edges_d1(eidx))*mesh_cpx%cells_edges_sign(ee)
+                pr2ct = pr2ct + (mesh_cpx%edges_r2(eidx) + mesh_cpx%edges_d2(eidx))*mesh_cpx%cells_edges_sign(ee)
+                pr3ct = pr3ct + (mesh_cpx%edges_r3(eidx) + mesh_cpx%edges_d3(eidx))*mesh_cpx%cells_edges_sign(ee)
+                pr4ct = pr4ct + (mesh_cpx%edges_r4(eidx) + mesh_cpx%edges_d4(eidx))*mesh_cpx%cells_edges_sign(ee)
             end do 
             pr1c(cc) = pr1ct
             pr2c(cc) = pr2ct
@@ -1185,9 +1187,6 @@ type(mesh_type_cpx) :: mesh_cpx
 !get the number of adjacent cells for each mesh cell
 call get_cells_ncadj(mesh)
 
-! !get the vertex connectivity
-! call mesh%get_vertex_cells()
-
 !colour the cells
 if (options%cdisplay) then
     write(*,'(A)') '--> colouring cells'
@@ -1206,14 +1205,9 @@ if (options%cdisplay) then
 end if 
 call construct_complex_mesh(mesh_cpx,mesh,options)
 
-
-
 !allocate meshes on the gpu
 call allocate_mesh_gpu(mesh)
 call allocate_mesh_gpu_cpx(mesh_cpx)
-
-
-
 
 !evalaute the adjoint timesteps for each cell
 if (options%cdisplay) then
@@ -1252,10 +1246,6 @@ end do
 !$acc update self(mesh%edges_specrad,mesh%cells_specrad)
 !$acc update self(mesh_cpx%edges_specrad,mesh_cpx%cells_specrad)
 
-
-
-
-
 !evaluate the frozen cell laplacians 
 !$acc parallel loop gang
 do cc=1,mesh_cpx%ncell
@@ -1264,20 +1254,13 @@ end do
 !$acc parallel loop gang
 do ee=1,mesh_cpx%nedge
     if (options%rk_dissipation(1)) then !dissipation components
-        call edge_pressure_sensor_cpx(mesh_cpx,ee) 
         call edge_laplacian_cpx(mesh_cpx,ee)
-        ! print *, mesh_cpx%edges_l1(ee)
     end if 
 end do 
 !$acc parallel loop gang
 do cc=1,mesh_cpx%ncell
-    call cell_pressure_sensor_cpx(mesh_cpx,cc) 
     call cell_laplacian_cpx(mesh_cpx,cc) 
 end do 
-
-
-
-
 
 !evaluate the flow jacobian 
 if (options%cdisplay) then
@@ -1297,8 +1280,6 @@ else
     write(*,'(A,A)') '** invalid adjoint objective specified: ',options%adjoint_objective
     stop
 end if 
-
-
 
 !display
 if (options%cdisplay) then
