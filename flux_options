@@ -5,11 +5,12 @@
 console_display = true
 
 #mesh path 
-meshpath = grid_cell_naca
+meshpath = grid_naca0012_fine
+#meshpath = grid_cell_naca
 #meshpath = grid_cell_cavos_rand8x8
 
 #flow conditions 
-aoadeg = 0.0
+aoadeg = 20.0
 machinf = 0.4
 gamma = 1.4
 R = 287.058
@@ -18,12 +19,12 @@ rhoinf = 1.225
 outflow_pratio = 0.0
 
 #solver options 
-niter_max = 5000
+niter_max = 40000
 cfl = 2.0
 k2 = 0.01 
 k4 = 0.001
-#flux_method = ausm+up
-flux_method = roe
+flux_method = ausm+up
+#flux_method = roe
 #flux_method = vanleer
 residual_convtol = -8.0 
 
