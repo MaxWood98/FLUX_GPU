@@ -104,12 +104,12 @@ c2 = speed_of_sound_cpx(p2,rho2,gamma)
 !get the machs in each cell
 m1 = vn1/c1
 m2 = vn2/c2
-if (real(m1,dp) .LE. 1.0d0) then 
+if (abs(real(m1,dp)) .LE. 1.0d0) then 
     m1p = 0.25d0*((m1 + 1.0d0)**2)
 else !m1 .LE. -1.0d0
     m1p = 0.5d0*(m1 + sqrt(m1*m1))
 end if 
-if (real(m2,dp) .LE. 1.0d0) then 
+if (abs(real(m2,dp)) .LE. 1.0d0) then 
     m2p = -0.25d0*((m2 - 1.0d0)**2)
 else !m1 .LE. -1.0d0
     m2p = 0.5d0*(m2 - sqrt(m2*m2))
@@ -505,14 +505,20 @@ implicit none
 complex(dp) :: m,pm,m4
 
 !variables - local
-complex(dp) :: m1,m2,m2m
+complex(dp) :: m1,m2,m2m,mabs
 
 !get m1 and m2
-m1 = 0.5d0*(m + pm*abs(m))
+if (real(m,dp) .GE. 0.0d0) then
+    mabs = m
+else
+    mabs = -m
+end if
+m1 = 0.5d0*(m + pm*mabs)
+! m1 = 0.5d0*(m + pm*abs(m))
 m2 = pm*0.25d0*((m + pm)**2)
 
 !get m4
-if (abs(m) .GE. 1.0d0) then 
+if (abs(real(m,dp)) .GE. 1.0d0) then 
     m4 = m1
 else
     m2m = -pm*0.25d0*((m - pm)**2)
@@ -530,14 +536,20 @@ implicit none
 complex(dp) :: m,pm,p5,fa
 
 !variables - local
-complex(dp) :: m1,m2,m2m,a
+complex(dp) :: m1,m2,m2m,a,mabs
 
 !get m1 and m2
-m1 = 0.5d0*(m + pm*abs(m))
+if (real(m,dp) .GE. 0.0d0) then
+    mabs = m
+else
+    mabs = -m
+end if
+m1 = 0.5d0*(m + pm*mabs)
+! m1 = 0.5d0*(m + pm*abs(m))
 m2 = pm*0.25d0*((m + pm)**2)
 
 !get p5
-if (abs(m) .GE. 1.0d0) then 
+if (abs(real(m,dp)) .GE. 1.0d0) then 
     p5 = (1.0d0/m)*m1
 else
     a = (3.0d0/16.0d0)*(-4.0d0 + 5.0d0*fa*fa)

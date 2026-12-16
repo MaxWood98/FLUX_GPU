@@ -535,7 +535,6 @@ do ii=1,mesh%nedge
 end do 
 end subroutine get_edge_geometries_cpx
 
-
 !get cell volumes ===============
 subroutine get_cell_volumes(mesh)
 implicit none
@@ -735,5 +734,35 @@ contains
         order(lo:hi) = temp(lo:hi)
     end subroutine merge
 end subroutine sort_edges
+
+!extract edges ===============
+function extract_edges(mesh,tag) result(edges_idx)
+implicit none 
+
+!variables - inout 
+integer(in32) :: tag
+type(mesh_type) :: mesh 
+integer(in32), dimension(:), allocatable :: edges_idx
+
+!variables - local
+integer(in32) :: ii 
+integer(in32) :: nedge
+
+!accumulate edges adjacent to tag
+nedge = 0 
+do ii=1,mesh%nedge
+    if ((mesh%edges_c1(ii) == tag) .OR. (mesh%edges_c2(ii) == tag)) then
+        nedge = nedge + 1
+    end if 
+end do 
+allocate(edges_idx(nedge))
+nedge = 0 
+do ii=1,mesh%nedge
+    if ((mesh%edges_c1(ii) == tag) .OR. (mesh%edges_c2(ii) == tag)) then
+        nedge = nedge + 1
+        edges_idx(nedge) = ii 
+    end if 
+end do 
+end function extract_edges
 
 end module flux_mesh

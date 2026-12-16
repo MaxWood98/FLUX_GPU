@@ -173,8 +173,8 @@ end do
 close(11)
 end subroutine read_mesh
 
-!write vtu ===============
-subroutine write_vtu(mesh,options,filename)
+!write flowfield vtu ===============
+subroutine write_flowfield_vtu(mesh,options,filename)
 implicit none 
 
 !variables - inout
@@ -366,7 +366,294 @@ write(11,'(A)') '</VTKFile>'
 !close vtu file 
 close(11)
 return 
-end subroutine write_vtu
+end subroutine write_flowfield_vtu
+
+!write surface vtu =========================
+subroutine write_surface_vtu(mesh,options,filename)
+implicit none 
+
+!variables - inout
+character(*) :: filename
+type(mesh_type) :: mesh 
+type(options_type) :: options 
+
+!variables - local
+integer(in32) :: ii,offset,snvtx,eidx,cadj
+integer(in32) :: vertex_index(mesh%nvertex)
+integer(in32), dimension(:), allocatable :: surface_edges
+integer(in32), dimension(:,:), allocatable :: surface_edges_local
+integer(in32), dimension(:,:), allocatable :: vdata_int
+real(dp), dimension(:,:), allocatable :: surface_vertices_local
+real(dp), dimension(:,:), allocatable :: vdata_real
+
+!extract the mesh surface
+surface_edges = extract_edges(mesh,-1)
+allocate(surface_edges_local(size(surface_edges),2))
+snvtx = 0
+vertex_index(:) = 0 
+do ii=1,size(surface_edges)
+    eidx = surface_edges(ii)
+    if (vertex_index(mesh%edges_v1(eidx)) == 0) then 
+        snvtx = snvtx + 1
+        vertex_index(mesh%edges_v1(eidx)) = snvtx
+    end if 
+    if (vertex_index(mesh%edges_v2(eidx)) == 0) then 
+        snvtx = snvtx + 1
+        vertex_index(mesh%edges_v2(eidx)) = snvtx
+    end if 
+end do 
+allocate(surface_vertices_local(snvtx,2))
+surface_vertices_local(:,:) = 0.0d0
+do ii=1,size(surface_edges)
+    eidx = surface_edges(ii)
+    surface_edges_local(ii,1) = vertex_index(mesh%edges_v1(eidx)) 
+    surface_edges_local(ii,2) = vertex_index(mesh%edges_v2(eidx)) 
+    surface_vertices_local(vertex_index(mesh%edges_v1(eidx)),:) = mesh%vertices(mesh%edges_v1(eidx),:)
+    surface_vertices_local(vertex_index(mesh%edges_v2(eidx)),:) = mesh%vertices(mesh%edges_v2(eidx),:)
+end do 
+allocate(vdata_int(size(surface_vertices_local,1),2))
+allocate(vdata_real(size(surface_vertices_local,1),2))
+
+!open vtu file
+open(11,file=filename) 
+
+!write headers
+write(11,'(A)') '<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian">'
+write(11,'(A)') ' <UnstructuredGrid>'
+
+!write mesh data header
+write(11,'(A,I0,A,I0,A)') '  <Piece NumberOfPoints="',size(surface_vertices_local,1),'" NumberOfCells="',size(surface_edges),'">'
+
+!write vertices
+write(11,'(A)') '   <Points>'
+write(11,'(A)') '    <DataArray type="Float64" NumberOfComponents="3" Format="ascii">'
+do ii=1,size(surface_vertices_local,1)
+    write(11,'(A,E23.16,A,E23.16,A,E23.16)') '     ',surface_vertices_local(ii,1),' ',surface_vertices_local(ii,2),' ',0.0d0
+end do 
+write(11,'(A)') '    </DataArray>'
+write(11,'(A)') '   </Points>'
+
+!write cells header
+write(11,'(A)') '   <Cells>'
+
+!write cells
+mesh%edges_tag(:) = 0 
+write(11,'(A)') '    <DataArray type="Int32" Name="connectivity" Format="ascii">'
+do ii=1,mesh%ncell
+    write(11,'(A,I0)') '     ',surface_edges_local(ii,1) - 1
+    write(11,'(A,I0)') '     ',surface_edges_local(ii,2) - 1
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!write offsets
+write(11,'(A)') '    <DataArray type="Int32" Name="offsets" Format="ascii">'
+offset = 0
+do ii=1,mesh%ncell
+    offset = offset + 2
+    write(11,'(A,I0)') '     ',offset
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!write cell types 
+write(11,'(A)') '    <DataArray type="UInt8" Name="types" Format="ascii">'
+do ii=1,mesh%ncell
+    write(11,'(A)') '     3'
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!write cells footer
+write(11,'(A)') '   </Cells>'
+
+!write cell data  ====================
+!write cell data header
+write(11,'(A)') '   <CellData>'
+
+!mach
+write(11,'(A)') '    <DataArray type="Float64" Name="Mach" format="ascii" NumberOfComponents="1">'
+do ii=1,size(surface_edges)
+    eidx = surface_edges(ii)
+    if (mesh%edges_c1(eidx) .GT. 0) then 
+        cadj = mesh%edges_c1(eidx) 
+    else
+        cadj = mesh%edges_c2(eidx) 
+    end if 
+    mesh%mach(cadj) = sqrt(mesh%u(cadj)**2 + mesh%v(cadj)**2)/speed_of_sound(mesh%p(cadj),mesh%rho(cadj),options%gamma)
+    write(11,'(A,E23.16)')'     ',mesh%mach(cadj)
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!cp
+write(11,'(A)') '    <DataArray type="Float64" Name="Cp" format="ascii" NumberOfComponents="1">'
+do ii=1,size(surface_edges)
+    eidx = surface_edges(ii)
+    if (mesh%edges_c1(eidx) .GT. 0) then 
+        cadj = mesh%edges_c1(eidx) 
+    else
+        cadj = mesh%edges_c2(eidx) 
+    end if 
+    mesh%cp(cadj) = pressure_coefficient(mesh%p(cadj),options)
+    write(11,'(A,E23.16)')'     ',mesh%cp(cadj)
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!p
+write(11,'(A)') '    <DataArray type="Float64" Name="Pressure" format="ascii" NumberOfComponents="1">'
+do ii=1,size(surface_edges)
+    eidx = surface_edges(ii)
+    if (mesh%edges_c1(eidx) .GT. 0) then 
+        cadj = mesh%edges_c1(eidx) 
+    else
+        cadj = mesh%edges_c2(eidx) 
+    end if 
+    write(11,'(A,E23.16)')'     ',mesh%p(cadj)
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!rho 
+write(11,'(A)') '    <DataArray type="Float64" Name="Density" format="ascii" NumberOfComponents="1">'
+do ii=1,size(surface_edges)
+    eidx = surface_edges(ii)
+    if (mesh%edges_c1(eidx) .GT. 0) then 
+        cadj = mesh%edges_c1(eidx) 
+    else
+        cadj = mesh%edges_c2(eidx) 
+    end if 
+    write(11,'(A,E23.16)')'     ',mesh%rho(cadj)
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!velocity 
+write(11,'(A)') '    <DataArray type="Float64" Name="Velocity" format="ascii" NumberOfComponents="3">'
+do ii=1,size(surface_edges)
+    eidx = surface_edges(ii)
+    if (mesh%edges_c1(eidx) .GT. 0) then 
+        cadj = mesh%edges_c1(eidx) 
+    else
+        cadj = mesh%edges_c2(eidx) 
+    end if 
+    write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%u(cadj),' ',mesh%v(cadj),' ',0.0d0 
+end do 
+write(11,'(A)') '    </DataArray>'
+
+!rhores
+if (options%mode == 'solve') then 
+    write(11,'(A)') '    <DataArray type="Float64" Name="Density Resdidual" format="ascii" NumberOfComponents="1">'
+    do ii=1,size(surface_edges)
+        eidx = surface_edges(ii)
+        if (mesh%edges_c1(eidx) .GT. 0) then 
+            cadj = mesh%edges_c1(eidx) 
+        else
+            cadj = mesh%edges_c2(eidx) 
+        end if 
+        write(11,'(A,E23.16)')'     ',mesh%residual(cadj)
+    end do 
+    write(11,'(A)') '    </DataArray>'
+end if 
+
+!write adjoint variables
+if (options%mode == 'adjoint') then 
+
+    !cell colour 
+    write(11,'(A)') '    <DataArray type="Int32" Name="cell_colour" format="ascii" NumberOfComponents="1">'
+    do ii=1,size(surface_edges)
+        eidx = surface_edges(ii)
+        if (mesh%edges_c1(eidx) .GT. 0) then 
+            cadj = mesh%edges_c1(eidx) 
+        else
+            cadj = mesh%edges_c2(eidx) 
+        end if 
+        write(11,'(A,I0)')'     ',mesh%cells_colour(cadj)
+    end do 
+    write(11,'(A)') '    </DataArray>'
+
+    !psirho 
+    write(11,'(A)') '    <DataArray type="Float64" Name="psi_rho" format="ascii" NumberOfComponents="1">'
+    do ii=1,size(surface_edges)
+        eidx = surface_edges(ii)
+        if (mesh%edges_c1(eidx) .GT. 0) then 
+            cadj = mesh%edges_c1(eidx) 
+        else
+            cadj = mesh%edges_c2(eidx) 
+        end if 
+        write(11,'(A,E23.16)')'     ',mesh%psi_rho(cadj)
+    end do 
+    write(11,'(A)') '    </DataArray>'
+
+    !psiuv 
+    write(11,'(A)') '    <DataArray type="Float64" Name="psi_uv" format="ascii" NumberOfComponents="3">'
+    do ii=1,size(surface_edges)
+        eidx = surface_edges(ii)
+        if (mesh%edges_c1(eidx) .GT. 0) then 
+            cadj = mesh%edges_c1(eidx) 
+        else
+            cadj = mesh%edges_c2(eidx) 
+        end if 
+        write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',mesh%psi_u(cadj),' ',mesh%psi_v(cadj),' ',0.0d0 
+    end do 
+    write(11,'(A)') '    </DataArray>'
+
+    !psie 
+    write(11,'(A)') '    <DataArray type="Float64" Name="psi_e" format="ascii" NumberOfComponents="1">'
+    do ii=1,size(surface_edges)
+        eidx = surface_edges(ii)
+        if (mesh%edges_c1(eidx) .GT. 0) then 
+            cadj = mesh%edges_c1(eidx) 
+        else
+            cadj = mesh%edges_c2(eidx) 
+        end if 
+        write(11,'(A,E23.16)')'     ',mesh%psi_e(cadj)
+    end do 
+    write(11,'(A)') '    </DataArray>'
+end if 
+
+!write cell data footer
+write(11,'(A)') '   </CellData>'
+!write cell data  ====================
+
+!write point data  ====================
+!write point data header
+write(11,'(A)') '   <PointData>'
+
+!write adjoint variables
+if (options%mode == 'adjoint') then 
+
+    !vertex colour 
+    write(11,'(A)') '    <DataArray type="Int32" Name="vertex_colour" format="ascii" NumberOfComponents="1">'
+    vdata_int(:,1) = 0
+    do ii=1,mesh%nvertex
+        if (vertex_index(ii) .NE. 0) then 
+            vdata_int(vertex_index(ii),1) = mesh%vertices_colour(ii)
+        end if 
+    end do
+    do ii=1,size(surface_vertices_local,1)
+        write(11,'(A,I0)')'     ',vdata_int(ii,1)
+    end do 
+    write(11,'(A)') '    </DataArray>'
+
+    !vertex derivative 
+    write(11,'(A)') '    <DataArray type="Float64" Name="vertex_derivative" format="ascii" NumberOfComponents="3">'
+    vdata_real(:,:) = 0.0d0 
+    do ii=1,mesh%nvertex
+        if (vertex_index(ii) .NE. 0) then 
+            vdata_real(vertex_index(ii),1) = mesh%vertex_derivative_x(ii)
+            vdata_real(vertex_index(ii),2) = mesh%vertex_derivative_y(ii)
+        end if 
+    end do
+    do ii=1,size(surface_vertices_local,1)
+        write(11,'(A,E23.16,A,E23.16,A,E23.16)')'     ',vdata_real(ii,1),' ',vdata_real(ii,2),' ',0.0d0 
+    end do 
+    write(11,'(A)') '    </DataArray>'
+end if 
+
+!write point data footer
+write(11,'(A)') '   </PointData>'
+!write point data  ====================
+
+!write footers
+write(11,'(A)') '  </Piece>'
+write(11,'(A)') ' </UnstructuredGrid>'
+write(11,'(A)') '</VTKFile>'
+end subroutine write_surface_vtu
 
 !write flow field =========================
 subroutine write_flow_field(filename,mesh)

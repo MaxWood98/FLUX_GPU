@@ -1,7 +1,7 @@
 !flux 2d - a cell based euler solver
 !max wood
-!version : 2.0.0
-!updated : 15-11-26
+!version : 2.0.2
+!updated : 16-12-26
 
 !program 
 program flux2d
@@ -31,7 +31,7 @@ if (options%cdisplay) then
     write(*,'(A)')'+--------------------------------------------+'
     write(*,'(A)')'|                flux GPU 2d                 |'
     write(*,'(A)')'|      2d unstructured euler flow solver     |'
-    write(*,'(A)')'|       Version 2.0.1 || 19/11/2026          |'
+    write(*,'(A)')'|       Version 2.0.2 || 16/12/2026          |'
     write(*,'(A)')'|                 Max Wood                   |'
     write(*,'(A)')'|           University of Bristol            |'
     write(*,'(A)')'|    Department of Aerospace Engineering     |'
@@ -80,7 +80,8 @@ if (options%mode == 'solve') then !primal solve
     call flux_flow_solve(mesh,options)
 
     !post-process 
-    call write_vtu(mesh,options,'flow.vtu')
+    call write_flowfield_vtu(mesh,options,'flow.vtu')
+    call write_surface_vtu(mesh,options,'surface.vtu')
     call write_flow_field('flowfield',mesh)
     call write_forces('forces',mesh)
 elseif (options%mode == 'adjoint') then !adjoint solve
@@ -92,7 +93,8 @@ elseif (options%mode == 'adjoint') then !adjoint solve
     call flux_adjoint_solve(mesh,options)
 
     !post-process 
-    call write_vtu(mesh,options,'flow.vtu')
+    call write_flowfield_vtu(mesh,options,'flow.vtu')
+    call write_surface_vtu(mesh,options,'surface.vtu')
     call write_gradient('gradient',mesh)
     call write_forces('forces',mesh)
 end if 

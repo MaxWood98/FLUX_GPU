@@ -422,8 +422,8 @@ do ee=1,mesh%nedge
     c1 = mesh%edges_c1(ee)
     c2 = mesh%edges_c2(ee)
     if (dissipation) then !dissipation components
-        ! call edge_pressure_sensor(mesh,ee) 
-        ! call edge_laplacian(mesh,ee)
+        call edge_pressure_sensor_cpx(mesh,ee) 
+        call edge_laplacian_cpx(mesh,ee)
     end if 
     if (c2 .GT. 0) then !internal cell
 
@@ -448,6 +448,7 @@ do ee=1,mesh%nedge
             call ausmpup_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma_cpx,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4,machinf_cpx,R_cpx)
         elseif (options%flux_method_idx == 3) then !(options%flux_method == 'roe') then 
             ! call roe_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,gamma_cpx,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
+            print *, '** adjoint roe flux not yet implemented'
         elseif (options%flux_method_idx == 4) then !(options%flux_method == 'jameson') then 
             call jameson_flux_cpx(rho1,u1,v1,e1,p1,rho2,u2,v2,e2,p2,mesh%edges_nx(ee),mesh%edges_ny(ee),mesh%edges_length(ee),fx1,fx2,fx3,fx4)
         end if 
@@ -519,20 +520,8 @@ do ee=1,mesh%nedge
     mesh%edges_r3(ee) = fx3
     mesh%edges_r4(ee) = fx4
 end do 
-
 return 
 end subroutine get_edge_fluxes_cpx
-
-
-
-
-
-
-
-
-
-
-
 
 !get edge dissipations ===============
 subroutine get_edge_dissipations(mesh,options)
@@ -585,6 +574,61 @@ end do
 return 
 end subroutine get_edge_dissipations
 
+!get edge dissipations (complex) ===============
+subroutine get_edge_dissipations_cpx(mesh,options)
+implicit none
+
+!variables - inout
+type(mesh_type_cpx) :: mesh
+type(options_type) :: options
+
+!variables - local 
+integer(in64) :: ee,c1,c2
+complex(dp) :: s2,s4
+complex(dp) :: psi0,psi1,psi01
+complex(dp) :: dk2,dk4
+complex(dp) :: zero
+
+!set fixed complex values
+zero = cmplx(0.0d0,0.0d0,dp)
+s2 = cmplx(1.0d0,0.0d0,dp)
+s4 = cmplx(0.25d0,0.0d0,dp)
+
+!evaluate each edge dissipation 
+!$acc parallel loop gang
+do ee=1,mesh%nedge
+    c1 = mesh%edges_c1(ee)
+    c2 = mesh%edges_c2(ee)
+    if (c2 .GT. 0) then
+
+        !4th order psi coefficient 
+        psi0 = sqrt(mesh%cells_specrad(c1)/(4.0d0*mesh%edges_specrad(ee)))
+        psi1 = sqrt(mesh%cells_specrad(c2)/(4.0d0*mesh%edges_specrad(ee)))
+        psi01 = (4.0d0*psi0*psi1)/(psi0 + psi1)
+
+        !edge dissipation coefficients 
+        dk2 = 0.5d0*(mesh%cells_psensor(c1) + mesh%cells_psensor(c2))*s2*options%k2*mesh%edges_specrad(ee)
+        if (real(options%k4*mesh%edges_specrad(ee) - 2.0d0*dk2,dp) .GT. 0.0d0) then
+            dk4 = (options%k4*mesh%edges_specrad(ee) - 2.0d0*dk2)*s4
+        else
+            dk4 = zero
+        end if
+
+        !evaluate edge dissipations 
+        mesh%edges_d1(ee) = (dk2*mesh%edges_l1(ee) + dk4*(mesh%l1(c1) - mesh%l1(c2)))*psi01
+        mesh%edges_d2(ee) = (dk2*mesh%edges_l2(ee) + dk4*(mesh%l2(c1) - mesh%l2(c2)))*psi01
+        mesh%edges_d3(ee) = (dk2*mesh%edges_l3(ee) + dk4*(mesh%l3(c1) - mesh%l3(c2)))*psi01
+        mesh%edges_d4(ee) = (dk2*mesh%edges_l4(ee) + dk4*(mesh%l4(c1) - mesh%l4(c2)))*psi01
+    else
+        mesh%edges_d1(ee) = zero
+        mesh%edges_d2(ee) = zero
+        mesh%edges_d3(ee) = zero
+        mesh%edges_d4(ee) = zero
+    end if
+end do
+return
+end subroutine get_edge_dissipations_cpx
+
 !cell pressure sensor ===============
 subroutine cell_pressure_sensor(mesh,c) 
 implicit none
@@ -609,6 +653,31 @@ mesh%cells_psensor(c) = abs(pn/pd)
 return 
 end subroutine cell_pressure_sensor
 
+!cell pressure sensor (complex) ===============
+subroutine cell_pressure_sensor_cpx(mesh,c)
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64), intent(in) :: c
+type(mesh_type_cpx) :: mesh
+
+!variables - local
+integer(in64) :: ee,e
+complex(dp) :: pn,pd
+
+!evaluate
+pn = cmplx(0.0d0,0.0d0,dp)
+pd = cmplx(0.0d0,0.0d0,dp)
+do ee=mesh%cells_edges_start(c),mesh%cells_edges_start(c+1)-1
+    e = mesh%cells_edges(ee)
+    pn = pn + mesh%edges_pn(e)*mesh%cells_edges_sign(ee)
+    pd = pd + mesh%edges_pd(e)
+end do
+mesh%cells_psensor(c) = abs_cpx(pn/pd)
+return
+end subroutine cell_pressure_sensor_cpx
+
 !edge pressure sensor ===============
 subroutine edge_pressure_sensor(mesh,e) 
 implicit none
@@ -628,6 +697,31 @@ else
 end if 
 return 
 end subroutine edge_pressure_sensor
+
+!edge pressure sensor (complex) ===============
+subroutine edge_pressure_sensor_cpx(mesh,e)
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64), intent(in) :: e
+type(mesh_type_cpx) :: mesh
+
+!variables - local 
+integer(in64) :: c1,c2
+
+!evaluate 
+c1 = mesh%edges_c1(e)
+c2 = mesh%edges_c2(e)
+if (c2 > 0) then
+    mesh%edges_pn(e) = mesh%p(c1) - mesh%p(c2)
+    mesh%edges_pd(e) = mesh%p(c1) + mesh%p(c2)
+else
+    mesh%edges_pn(e) = cmplx(0.0d0,0.0d0,dp)
+    mesh%edges_pd(e) = cmplx(0.0d0,0.0d0,dp)
+end if
+return
+end subroutine edge_pressure_sensor_cpx
 
 !cell laplacian ===============
 subroutine cell_laplacian(mesh,c) 
@@ -655,6 +749,33 @@ end do
 return 
 end subroutine cell_laplacian
 
+!cell laplacian (complex) ===============
+subroutine cell_laplacian_cpx(mesh,c)
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64), intent(in) :: c
+type(mesh_type_cpx) :: mesh
+
+!variables - local 
+integer(in64) :: ee,e
+
+!evaluate
+mesh%l1(c) = cmplx(0.0d0,0.0d0,dp)
+mesh%l2(c) = cmplx(0.0d0,0.0d0,dp)
+mesh%l3(c) = cmplx(0.0d0,0.0d0,dp)
+mesh%l4(c) = cmplx(0.0d0,0.0d0,dp)
+do ee=mesh%cells_edges_start(c),mesh%cells_edges_start(c+1)-1
+    e = mesh%cells_edges(ee)
+    mesh%l1(c) = mesh%l1(c) + mesh%edges_l1(e)*mesh%cells_edges_sign(ee)
+    mesh%l2(c) = mesh%l2(c) + mesh%edges_l2(e)*mesh%cells_edges_sign(ee)
+    mesh%l3(c) = mesh%l3(c) + mesh%edges_l3(e)*mesh%cells_edges_sign(ee)
+    mesh%l4(c) = mesh%l4(c) + mesh%edges_l4(e)*mesh%cells_edges_sign(ee)
+end do
+return
+end subroutine cell_laplacian_cpx
+
 !edge laplacian ===============
 subroutine edge_laplacian(mesh,e) 
 implicit none
@@ -678,6 +799,35 @@ else
 end if 
 return 
 end subroutine edge_laplacian
+
+!edge laplacian (complex) ===============
+subroutine edge_laplacian_cpx(mesh,e)
+implicit none
+!$acc routine seq
+
+!variables - inout
+integer(in64), intent(in) :: e
+type(mesh_type_cpx) :: mesh
+
+!variables - local
+integer(in64) :: c1,c2
+
+!evaluate 
+c1 = mesh%edges_c1(e)
+c2 = mesh%edges_c2(e)
+if (c2 > 0) then
+    mesh%edges_l1(e) = mesh%w1(c1) - mesh%w1(c2)
+    mesh%edges_l2(e) = mesh%w2(c1) - mesh%w2(c2)
+    mesh%edges_l3(e) = mesh%w3(c1) - mesh%w3(c2)
+    mesh%edges_l4(e) = mesh%w4(c1) - mesh%w4(c2)
+else
+    mesh%edges_l1(e) = cmplx(0.0d0,0.0d0,dp)
+    mesh%edges_l2(e) = cmplx(0.0d0,0.0d0,dp)
+    mesh%edges_l3(e) = cmplx(0.0d0,0.0d0,dp)
+    mesh%edges_l4(e) = cmplx(0.0d0,0.0d0,dp)
+end if
+return
+end subroutine edge_laplacian_cpx
 
 !edge spectral radius ===============
 subroutine edge_spectral_radius(mesh,options,e)
@@ -743,5 +893,22 @@ mesh%cd = cos(options%aoarad)*mesh%cx + sin(options%aoarad)*mesh%cy
 mesh%cl = cos(options%aoarad)*mesh%cy - sin(options%aoarad)*mesh%cx
 return 
 end subroutine get_forces
+
+!complex abs function ===============
+pure function abs_cpx(z) result(y)
+implicit none
+
+!variables - inout 
+complex(dp), intent(in) :: z
+complex(dp) :: y
+
+!evaluate
+if (real(z,dp) >= 0.0d0) then
+    y = z
+else
+    y = -z
+end if
+return
+end function abs_cpx
 
 end module flux_solve

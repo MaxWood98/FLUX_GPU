@@ -638,8 +638,20 @@ do clr=1,ncolour
             call con2prim_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),mesh_cpx%e(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
         end do 
 
-        !evaluate the residual 
-        call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
+        !evaluate the residual and dissipations
+        if (options%rk_dissipation(1)) then 
+            call get_edge_fluxes_cpx(mesh_cpx,options,.True.)
+        else
+            call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
+        end if 
+        if (options%rk_dissipation(1)) then 
+            !$acc parallel loop gang
+            do cc=1,mesh_cpx%ncell
+                call cell_pressure_sensor_cpx(mesh_cpx,cc) 
+                ! call cell_laplacian_cpx(mesh_cpx,cc) !keep this frozen as the stencil is to big for the cell colouring 
+            end do 
+            call get_edge_dissipations_cpx(mesh_cpx,options)
+        end if  
         !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct)
         do cc=1,mesh_cpx%ncell
             pr1ct = cmplx(0.0d0,0.0d0,dp) 
@@ -740,7 +752,6 @@ do clr=1,ncolour
         end do 
 
         !reset variables 
-        !!$OMP parallel do 
         !$acc parallel loop gang 
         do cc=1,mesh_cpx%ncell
             if (mesh_cpx%cells_colour(cc) == clr) then 
@@ -755,13 +766,11 @@ do clr=1,ncolour
                 end if 
             end if  
         end do 
-        !!$OMP end parallel do 
     end do 
 end do 
 
 !reset the primative variables 
-
-!!$OMP parallel do 
+!$acc parallel loop gang
 do cc=1,mesh_cpx%ncell
     mesh_cpx%w1(cc) = w10(cc)
     mesh_cpx%w2(cc) = w20(cc) 
@@ -769,8 +778,6 @@ do cc=1,mesh_cpx%ncell
     mesh_cpx%w4(cc) = w40(cc) 
     call con2prim_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),mesh_cpx%e(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
 end do 
-!!$OMP end parallel do 
-
 !$acc update self(mesh_cpx%w1,mesh_cpx%w2,mesh_cpx%w3,mesh_cpx%w4)
 
 !clean up 
@@ -868,7 +875,21 @@ do clr=1,ncolour
         !$acc update device(mesh_cpx%edges_length,mesh_cpx%edges_nx,mesh_cpx%edges_ny,mesh_cpx%edges_dx,mesh_cpx%edges_dy)
 
         !evaluate the residual
-        call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
+        if (options%rk_dissipation(1)) then 
+            call get_edge_fluxes_cpx(mesh_cpx,options,.True.)
+        else
+            call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
+        end if 
+        if (options%rk_dissipation(1)) then 
+            !$acc parallel loop gang
+            do cc=1,mesh_cpx%ncell
+                call cell_pressure_sensor_cpx(mesh_cpx,cc) 
+                ! call cell_laplacian_cpx(mesh_cpx,cc) !keep this frozen as the stencil is to big for the cell colouring 
+            end do 
+            call get_edge_dissipations_cpx(mesh_cpx,options)
+        end if 
+
+        ! call get_edge_fluxes_cpx(mesh_cpx,options,.False.)
         !$acc parallel loop gang private(ee,pr1ct,pr2ct,pr3ct,pr4ct)
         do cc=1,mesh_cpx%ncell
             pr1ct = cmplx(0.0d0,0.0d0,dp) 
@@ -1091,12 +1112,10 @@ real(dp) :: dJdW(4*mesh%ncell),cell_timestep(4*mesh%ncell)
 integer(in64) :: rr,cc
 
 !store the initial psi
-!!$OMP single
-!$acc parallel loop 
+!$acc parallel loop gang
 do cc=1,4*mesh%ncell
     mesh%psi0(cc) = mesh%psi(cc)
 end do  
-!!$OMP end single
 
 !iterate
 do rr=1,options%rk_niter
@@ -1108,23 +1127,17 @@ do rr=1,options%rk_niter
 
 
     !step each cell 
-    !!$OMP do schedule(static) 
-
-    !$acc parallel loop 
+    !$acc parallel loop gang
     do cc=1,4*mesh%ncell
         mesh%psi(cc) = mesh%psi0(cc) - rk4_alpha(rr)*cell_timestep(cc)*(mesh%psi_dRdw_prd(cc) - dJdW(cc))
     end do 
-    !!$OMP end do 
 end do 
 
 !store the mesh residual
-!!$OMP single
-
-!$acc parallel loop 
+!$acc parallel loop gang
 do cc=1,mesh%ncell
     mesh%residual(cc) = mesh%psi_dRdw_prd(cc) - dJdW(cc)
 end do 
-!!$OMP end single
 return 
 end subroutine rk_iterate_adj
 
@@ -1141,7 +1154,7 @@ integer(in64) :: ii,jj
 real(dp) :: result_temp
 
 !evaluate
-!$acc parallel loop private(jj,result_temp)
+!$acc parallel loop gang private(jj,result_temp)
 do ii=1,matrix%ncol
     result_temp = 0.0d0 
     !$acc loop vector reduction(+:result_temp)
@@ -1193,11 +1206,83 @@ if (options%cdisplay) then
 end if 
 call construct_complex_mesh(mesh_cpx,mesh,options)
 
+
+
+!allocate meshes on the gpu
+call allocate_mesh_gpu(mesh)
+call allocate_mesh_gpu_cpx(mesh_cpx)
+
+
+
+
+!evalaute the adjoint timesteps for each cell
+if (options%cdisplay) then
+    write(*,'(A)') '--> evaluating cell adjoint timesteps'
+end if 
+!$acc parallel loop gang
+do ee=1,mesh%nedge
+    call edge_spectral_radius(mesh,options,ee)
+end do 
+!$acc parallel loop gang private(ee,specrad)
+do cc=1,mesh%ncell
+    specrad = 0.0d0 
+    do ee=mesh%cells_edges_start(cc),mesh%cells_edges_start(cc+1)-1
+        specrad = specrad + mesh%edges_specrad(mesh%cells_edges(ee))
+    end do 
+    mesh%cells_specrad(cc) = specrad
+    mesh%cells_dt(cc) = options%cfl*(mesh%cells_volume(cc)/specrad)
+end do 
+!$acc update self(mesh%cells_dt)
+do cc=1,mesh%ncell
+    cell_timestep(cc) = (mesh%cells_dt(cc)/mesh%cells_volume(cc))
+    cell_timestep(cc + mesh%ncell) = cell_timestep(cc)
+    cell_timestep(cc + 2*mesh%ncell) = cell_timestep(cc)
+    cell_timestep(cc + 3*mesh%ncell) = cell_timestep(cc)
+end do 
+
+!sync the spectral radii to the gpu
+!$acc parallel loop gang
+do ee=1,mesh%nedge
+    mesh_cpx%edges_specrad(ee) = cmplx(mesh%edges_specrad(ee),0.0d0,dp)
+end do 
+!$acc parallel loop gang
+do cc=1,mesh%ncell
+    mesh_cpx%cells_specrad(cc) = cmplx(mesh%cells_specrad(cc),0.0d0,dp)
+end do 
+!$acc update self(mesh%edges_specrad,mesh%cells_specrad)
+!$acc update self(mesh_cpx%edges_specrad,mesh_cpx%cells_specrad)
+
+
+
+
+
+!evaluate the frozen cell laplacians 
+!$acc parallel loop gang
+do cc=1,mesh_cpx%ncell
+    call prim2con_cpx(mesh_cpx%rho(cc),mesh_cpx%u(cc),mesh_cpx%v(cc),mesh_cpx%p(cc),cmplx(options%gamma,0.0d0,dp),mesh_cpx%w1(cc),mesh_cpx%w2(cc),mesh_cpx%w3(cc),mesh_cpx%w4(cc))
+end do 
+!$acc parallel loop gang
+do ee=1,mesh_cpx%nedge
+    if (options%rk_dissipation(1)) then !dissipation components
+        call edge_pressure_sensor_cpx(mesh_cpx,ee) 
+        call edge_laplacian_cpx(mesh_cpx,ee)
+        ! print *, mesh_cpx%edges_l1(ee)
+    end if 
+end do 
+!$acc parallel loop gang
+do cc=1,mesh_cpx%ncell
+    call cell_pressure_sensor_cpx(mesh_cpx,cc) 
+    call cell_laplacian_cpx(mesh_cpx,cc) 
+end do 
+
+
+
+
+
 !evaluate the flow jacobian 
 if (options%cdisplay) then
     write(*,'(A)') '--> evaluating the flow jacobian'
 end if 
-call allocate_mesh_gpu_cpx(mesh_cpx)
 call build_flow_jacobian_sparse(mesh_cpx,options,dRdW_sp)
 
 !evaluate the flow objective jacobian 
@@ -1213,29 +1298,7 @@ else
     stop
 end if 
 
-!evalaute the adjoint timesteps for each cell
-if (options%cdisplay) then
-    write(*,'(A)') '--> evaluating cell adjoint timesteps'
-end if 
-!$acc parallel loop
-do ee=1,mesh%nedge
-    call edge_spectral_radius(mesh,options,ee)
-end do 
-!$acc parallel loop private(ee,specrad)
-do cc=1,mesh%ncell
-    specrad = 0.0d0 
-    do ee=mesh%cells_edges_start(cc),mesh%cells_edges_start(cc+1)-1
-        specrad = specrad + mesh%edges_specrad(mesh%cells_edges(ee))
-    end do 
-    mesh%cells_specrad(cc) = specrad
-    mesh%cells_dt(cc) = options%cfl*(mesh%cells_volume(cc)/specrad)
-end do 
-do cc=1,mesh%ncell
-    cell_timestep(cc) = (mesh%cells_dt(cc)/mesh%cells_volume(cc))
-    cell_timestep(cc + mesh%ncell) = cell_timestep(cc)
-    cell_timestep(cc + 2*mesh%ncell) = cell_timestep(cc)
-    cell_timestep(cc + 3*mesh%ncell) = cell_timestep(cc)
-end do 
+
 
 !display
 if (options%cdisplay) then
@@ -1246,6 +1309,9 @@ end if
 allocate(mesh%psi0(4*mesh%ncell))
 allocate(mesh%psi(4*mesh%ncell))
 allocate(mesh%psi_dRdw_prd(4*mesh%ncell))
+mesh%psi0(:) = 0.0d0 
+mesh%psi(:) = 0.0d0 
+mesh%psi_dRdw_prd(:) = 0.0d0 
 
 !copy mesh to the GPU
 call allocate_mesh_gpu(mesh)
@@ -1253,7 +1319,7 @@ call allocate_mesh_gpu(mesh)
 !$acc enter data create(mesh%psi)
 !$acc enter data create(mesh%psi_dRdw_prd)
 !$acc parallel loop
-do cc=1,mesh%ncell
+do cc=1,4*mesh%ncell
     mesh%psi0(cc) = 0.0d0 
     mesh%psi(cc) = 0.0d0 
     mesh%psi_dRdw_prd(cc) = 0.0d0 
