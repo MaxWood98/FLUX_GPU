@@ -439,7 +439,7 @@ write(11,'(A)') '   <Cells>'
 !write cells
 mesh%edges_tag(:) = 0 
 write(11,'(A)') '    <DataArray type="Int32" Name="connectivity" Format="ascii">'
-do ii=1,mesh%ncell
+do ii=1,size(surface_edges)
     write(11,'(A,I0)') '     ',surface_edges_local(ii,1) - 1
     write(11,'(A,I0)') '     ',surface_edges_local(ii,2) - 1
 end do 
@@ -448,7 +448,7 @@ write(11,'(A)') '    </DataArray>'
 !write offsets
 write(11,'(A)') '    <DataArray type="Int32" Name="offsets" Format="ascii">'
 offset = 0
-do ii=1,mesh%ncell
+do ii=1,size(surface_edges)
     offset = offset + 2
     write(11,'(A,I0)') '     ',offset
 end do 
@@ -456,7 +456,7 @@ write(11,'(A)') '    </DataArray>'
 
 !write cell types 
 write(11,'(A)') '    <DataArray type="UInt8" Name="types" Format="ascii">'
-do ii=1,mesh%ncell
+do ii=1,size(surface_edges)
     write(11,'(A)') '     3'
 end do 
 write(11,'(A)') '    </DataArray>'

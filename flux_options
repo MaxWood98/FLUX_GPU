@@ -5,14 +5,14 @@
 console_display = true
 
 #mesh path 
-meshpath = grid_naca0012_fine
-#meshpath = grid_cell_naca
+#meshpath = grid_naca0012_fine
+meshpath = grid_cell_naca
 #meshpath = grid_cell_cavos_rand8x8
 #meshpath = grid_cell_kh
 
 #flow conditions 
-aoadeg = 0.0
-machinf = 0.95
+aoadeg = 10.0
+machinf = 0.75
 gamma = 1.4
 R = 287.058
 tinf = 288.0
@@ -30,7 +30,7 @@ flux_method = ausm+up
 residual_convtol = -8.0 
 
 #Runge-Kutta stage dissipation evaluation tags 1 2 3 4
-RKstagediss_eval = 0 0 0 0
+RKstagediss_eval = 1 0 0 0
 
 #Adjoint options 
 adjoint_objective = cd
